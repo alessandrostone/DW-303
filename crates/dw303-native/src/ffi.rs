@@ -30,6 +30,8 @@ static NAMES: [&CStr; params::COUNT] = [
     c"Sync",
     c"Quality",
     c"Run",
+    c"LFO Rate",
+    c"LFO Amount",
 ];
 
 #[unsafe(no_mangle)]

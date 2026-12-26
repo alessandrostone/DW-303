@@ -164,6 +164,8 @@ pub struct Voice {
     knobs: Knobs,
     knob_coefficient: f64,
     knobs_settled: bool,
+    /// Added to the smoothed cutoff rotation; zero leaves it untouched.
+    cutoff_offset: f64,
 }
 
 impl Voice {
@@ -193,6 +195,7 @@ impl Voice {
             knobs: Knobs::default(),
             knob_coefficient: 0.0,
             knobs_settled: true,
+            cutoff_offset: 0.0,
         }
     }
 
@@ -256,6 +259,12 @@ impl Voice {
         self.knobs_settled = false;
     }
 
+    /// Move the cutoff knob by a rotation fraction without smoothing, for a
+    /// modulator that is already continuous. The sum stays within the travel.
+    pub fn set_cutoff_offset(&mut self, offset: f64) {
+        self.cutoff_offset = if offset.is_finite() { offset } else { 0.0 };
+    }
+
     pub fn set_quality(&mut self, quality: Quality) {
         self.vcf.set_quality(quality);
     }
@@ -303,9 +312,14 @@ impl Voice {
         let meg = self.meg.tick(pulse, input.accent, k.decay);
         let accent_wiper = self.accent.tick(input.accent, meg, k.accent);
         let sweep = self.sweep.tick(accent_wiper, k.resonance);
+        let cutoff = if self.cutoff_offset == 0.0 {
+            k.cutoff
+        } else {
+            (k.cutoff + self.cutoff_offset).clamp(0.0, 1.0)
+        };
         let ladder_current = self
             .filter_control
-            .ladder_current(k.cutoff, k.env_mod, meg, sweep);
+            .ladder_current(cutoff, k.env_mod, meg, sweep);
         self.veg.set_gate(input.gate);
         let veg_current = self.veg.tick(pulse);
         let vcf = self.vcf.tick(waveform, ladder_current, k.resonance);

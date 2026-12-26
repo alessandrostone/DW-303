@@ -18,7 +18,11 @@ pub const SYNC_MODE: ParameterId = ParameterId(10);
 pub const QUALITY: ParameterId = ParameterId(11);
 pub const RUN: ParameterId = ParameterId(12);
 
-pub const COUNT: usize = 12;
+/// DW-303 extension: triangle LFO on the cutoff knob.
+pub const LFO_RATE: ParameterId = ParameterId(13);
+pub const LFO_AMOUNT: ParameterId = ParameterId(14);
+
+pub const COUNT: usize = 14;
 
 /// Knobs are panel rotation fractions (0 = fully counter-clockwise); the
 /// circuit crates apply the pot tapers themselves.
@@ -92,7 +96,23 @@ pub static DESCRIPTORS: [ParameterDescriptor<'static>; COUNT] = [
         default: 0.0,
         automatable: true,
     },
+    knob(LFO_RATE, "LFO Rate", 0.5),
+    knob(LFO_AMOUNT, "LFO Amount", 0.0),
 ];
+
+/// Slowest LFO rate; `LFO_RATE` is exponential from here to 400 times faster.
+const LFO_SLOWEST: f64 = 0.05;
+const LFO_SPAN: f64 = 400.0;
+
+/// LFO frequency for an `LFO_RATE` rotation: 0.05 Hz, 1 Hz at centre, 20 Hz.
+pub fn lfo_hertz(rotation: f64) -> f64 {
+    LFO_SLOWEST * LFO_SPAN.powf(rotation)
+}
+/// `LFO_RATE` rotation for a frequency, limited to the knob's travel.
+pub fn lfo_rotation(hertz: f64) -> Option<f64> {
+    (hertz.is_finite() && hertz > 0.0)
+        .then(|| ((hertz / LFO_SLOWEST).ln() / LFO_SPAN.ln()).clamp(0.0, 1.0))
+}
 
 pub fn schema() -> Result<ParameterSchema<'static, COUNT>, ParameterError> {
     ParameterSchema::new(&DESCRIPTORS)

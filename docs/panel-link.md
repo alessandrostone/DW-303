@@ -52,10 +52,17 @@ including when host transport overrides a panel stop. MIDI follows its clock
 messages. Host/MIDI latch changes update the editor without operating the clock.
 In Host sync, stop the host before entering a stopped write sequence.
 
+`dw303_engine::state` is the one codec for every format and the app.
+
 State v2 is the existing `ParameterState` record with version 2, followed by a
 little-endian u32 length and the sequencer's complete versioned `Memory` codec.
 The length must equal `Memory::ENCODED_SIZE`; the outer and inner codecs validate
-magic, versions, values and exact lengths. V1 accepts only the original complete
+magic, versions, values and exact lengths. V1 and v2 hold exactly parameters 1 to
+12; the LFO then takes its defaults. V3 has the same layout with any set of
+parameters: missing ones take their default and unknown ones are ignored, so later
+parameters need no new version. Saving writes v3 only when a parameter after 12 is
+away from its default; otherwise it writes v2, which older releases can open.
+V1 accepts only the original complete
 parameter record and restores factory memory. Invalid input applies neither
 parameters nor memory. Restore intentionally clears transient edit/held/run state
 on audio adoption, so a saved RUN value is subsequently reflected as stopped

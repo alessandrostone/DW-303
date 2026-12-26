@@ -338,7 +338,7 @@ impl Callbacks for Dw303Callbacks<'_> {
             self.display = display;
         }
         let d = self.display;
-        Some(json!({"params":values,"leds":panel_lamps(d),"selection":{"mode":d.mode,"group":d.group,"track":d.track,"section":if d.section_b {"B"}else{"A"},"pattern":d.pattern+1,"step":d.step+1,"length":d.length,"editMode":d.edit_mode},"random":RandomSetting::ALL.map(|s|(s.name(),d.random.get(s))).into_iter().collect::<std::collections::BTreeMap<_,_>>(),"error":self.error,"pending":self.shared.edits.pending()}).to_string())
+        Some(json!({"params":values,"leds":panel_lamps(d),"selection":{"mode":d.mode,"group":d.group,"track":d.track,"section":if d.section_b {"B"}else{"A"},"pattern":d.pattern+1,"step":d.step+1,"length":d.length,"editMode":d.edit_mode},"random":RandomSetting::ALL.map(|s|(s.name(),d.random.get(s))).into_iter().collect::<std::collections::BTreeMap<_,_>>(),"lfo":d.lfo.map(|p|f64::from(p)/65536.0),"error":self.error,"pending":self.shared.edits.pending()}).to_string())
     }
 }
 impl Drop for Dw303Callbacks<'_> {
@@ -589,7 +589,7 @@ mod tests {
             assert!(parse_panel(&message).is_err());
         }
         for text in [
-            r#"{"type":"edit","id":13,"value":0}"#,
+            r#"{"type":"edit","id":99,"value":0}"#,
             r#"{"type":"edit","id":1,"value":"NaN"}"#,
             r#"{"type":"edit","id":1,"value":1e309}"#,
         ] {
@@ -684,7 +684,7 @@ mod tests {
         // All 37 original SVG filters (section shadows, button bevels) are kept.
         // 37 panel filters plus the knob/switch artwork's own shadows.
         assert_eq!(page.matches("<filter").count(), 55);
-        for id in 1..=8 {
+        for id in (1..=8).chain([13, 14]) {
             assert!(page.contains(&format!("id=\"param-{id}\"")));
         }
     }

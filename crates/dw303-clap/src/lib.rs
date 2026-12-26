@@ -2,13 +2,9 @@
 //! and parameter state, with an optional embedded macOS editor.
 use clack_extensions::{audio_ports::*, note_ports::*, params::*, state::*, tail::*};
 use clack_plugin::{events::event_types::ParamValueEvent, prelude::*, utils::Cookie};
-use dw303_engine::{
-    Dw303Engine,
-    link::{Memory, PanelLink},
-    params,
-};
+use dw303_engine::{Dw303Engine, link::PanelLink, params, state};
 use ravet_clap::{MAXIMUM_EVENTS, MainBusBridge};
-use ravet_foundation::{AudioLayout, ParameterId, ParameterState, ProcessConfig};
+use ravet_foundation::{AudioLayout, ParameterId, ProcessConfig};
 use std::sync::Arc;
 use std::{
     ffi::CStr,
@@ -28,9 +24,6 @@ mod gui;
 
 /// Stable CLAP identifier used by hosts and saved sessions.
 pub const PLUGIN_ID: &str = "co.djwaudio.dw303";
-const STATE_PRODUCT: [u8; 8] = *b"DJWDW303";
-const STATE_VERSION: u32 = 2;
-const PARAM_BYTES: usize = 16 + params::COUNT * 8;
 
 /// DW-303 CLAP factory and extension declaration.
 pub struct Dw303Plugin;
@@ -308,6 +301,7 @@ impl PluginMainThreadParams for Dw303Main<'_> {
         }
         match ParameterId(id.get()) {
             params::TEMPO => write!(writer, "{value:.1} BPM"),
+            params::LFO_RATE => write!(writer, "{:.2} Hz", params::lfo_hertz(value)),
             params::RUN => writer.write_str(if value < 0.5 { "Stopped" } else { "Running" }),
             params::WAVEFORM => writer.write_str(if value < 0.5 { "Saw" } else { "Square" }),
             params::SYNC_MODE => writer.write_str(match value.round() as i32 {
@@ -337,6 +331,10 @@ impl PluginMainThreadParams for Dw303Main<'_> {
         };
         if let Some(choice) = choice {
             return Some(choice);
+        }
+        if d.id == params::LFO_RATE {
+            let hertz = text.trim_end_matches("Hz").trim().parse().ok()?;
+            return params::lfo_rotation(hertz);
         }
         let number: f64 = text.trim_end_matches("BPM").trim().parse().ok()?;
         // Knobs display 0–10 like the panel legend.
@@ -384,14 +382,18 @@ impl PluginMainThreadParams for Dw303Main<'_> {
 impl PluginStateImpl for Dw303Main<'_> {
     fn save(&self, output: &mut clack_plugin::stream::OutputStream) -> Result<(), PluginError> {
         let values = core::array::from_fn(|i| self.shared.value(i));
-        let bytes = encode_state(values, &self.shared.link.memory())?;
+        let bytes = state::encode(values, &self.shared.link.memory())
+            .ok_or(PluginError::Message("state encode"))?;
         output.write_all(&bytes)?;
         Ok(())
     }
     fn load(&self, input: &mut clack_plugin::stream::InputStream) -> Result<(), PluginError> {
         let mut bytes = Vec::new();
-        input.take(64 * 1024).read_to_end(&mut bytes)?;
-        let (values, memory) = decode_state(&bytes)?;
+        input
+            .take(state::MAXIMUM_BYTES as u64)
+            .read_to_end(&mut bytes)?;
+        let (values, memory) =
+            state::decode(&bytes).ok_or(PluginError::Message("invalid DW-303 state"))?;
         self.shared.link.load_memory(memory);
         self.shared.restore_values(values);
         self.host.request_process();
@@ -400,47 +402,6 @@ impl PluginStateImpl for Dw303Main<'_> {
         }
         Ok(())
     }
-}
-
-fn encode_state(values: [f32; params::COUNT], memory: &Memory) -> Result<Vec<u8>, PluginError> {
-    let schema = params::schema().map_err(|_| PluginError::Message("schema"))?;
-    let state = schema
-        .state(values)
-        .map_err(|_| PluginError::Message("parameter state"))?;
-    let mut bytes = vec![0; PARAM_BYTES + 4 + Memory::ENCODED_SIZE];
-    state
-        .encode(STATE_PRODUCT, STATE_VERSION, &mut bytes[..PARAM_BYTES])
-        .map_err(|_| PluginError::Message("state encode"))?;
-    bytes[PARAM_BYTES..PARAM_BYTES + 4]
-        .copy_from_slice(&(Memory::ENCODED_SIZE as u32).to_le_bytes());
-    memory
-        .encode(&mut bytes[PARAM_BYTES + 4..])
-        .map_err(|_| PluginError::Message("memory encode"))?;
-    Ok(bytes)
-}
-fn decode_state(bytes: &[u8]) -> Result<([f32; params::COUNT], Memory), PluginError> {
-    let invalid = || PluginError::Message("invalid DW-303 state");
-    let schema = params::schema().map_err(|_| invalid())?;
-    if bytes.len() == PARAM_BYTES {
-        let state =
-            ParameterState::decode(schema, STATE_PRODUCT, 1, bytes).map_err(|_| invalid())?;
-        return Ok((*state.values(), dw303_engine::factory_memory()));
-    }
-    if bytes.len() != PARAM_BYTES + 4 + Memory::ENCODED_SIZE {
-        return Err(invalid());
-    }
-    let state = ParameterState::decode(schema, STATE_PRODUCT, STATE_VERSION, &bytes[..PARAM_BYTES])
-        .map_err(|_| invalid())?;
-    let length = u32::from_le_bytes(
-        bytes[PARAM_BYTES..PARAM_BYTES + 4]
-            .try_into()
-            .map_err(|_| invalid())?,
-    ) as usize;
-    if length != Memory::ENCODED_SIZE {
-        return Err(invalid());
-    }
-    let memory = Memory::decode(&bytes[PARAM_BYTES + 4..]).map_err(|_| invalid())?;
-    Ok((*state.values(), memory))
 }
 
 /// Audio-thread engine bridge and bounded editor-event consumer.
@@ -592,6 +553,7 @@ mod export {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dw303_engine::link::Memory;
     fn shared() -> Dw303Shared {
         Dw303Shared {
             link: Arc::new(PanelLink::new()),
@@ -625,50 +587,10 @@ mod tests {
             assert_eq!(sink.events[2], (2, ClapId::new(descriptor.id.0), 0.0));
             assert_eq!(shared.value(i), descriptor.range.maximum());
         }
-        let state = params::schema()
-            .unwrap()
-            .state(core::array::from_fn(|i| shared.value(i)))
-            .unwrap();
-        let mut bytes = [0; 16 + params::COUNT * 8];
-        state
-            .encode(STATE_PRODUCT, STATE_VERSION, &mut bytes)
-            .unwrap();
-        let restored = ParameterState::decode(
-            params::schema().unwrap(),
-            STATE_PRODUCT,
-            STATE_VERSION,
-            &bytes,
-        )
-        .unwrap();
-        assert_eq!(restored.values(), state.values());
-    }
-    #[test]
-    fn state_v2_roundtrip_v1_factory_and_corruption() {
-        let values = params::DESCRIPTORS.map(|d| d.default);
-        let mut memory = Memory::default();
-        memory.bank.patterns[7].steps[2].pitch = 9;
-        let bytes = encode_state(values, &memory).unwrap();
-        assert_eq!(decode_state(&bytes).unwrap(), (values, memory));
-        let mut v1 = [0; PARAM_BYTES];
-        params::schema()
-            .unwrap()
-            .state(values)
-            .unwrap()
-            .encode(STATE_PRODUCT, 1, &mut v1)
-            .unwrap();
-        assert_eq!(
-            decode_state(&v1).unwrap(),
-            (values, dw303_engine::factory_memory())
-        );
-        for length in [0, PARAM_BYTES - 1, PARAM_BYTES + 3, bytes.len() - 1] {
-            assert!(decode_state(&bytes[..length]).is_err());
-        }
-        let mut bad = bytes.clone();
-        bad[PARAM_BYTES] = 0;
-        assert!(decode_state(&bad).is_err());
-        let mut bad = bytes;
-        bad[PARAM_BYTES + 4] = 0;
-        assert!(decode_state(&bad).is_err());
+        let values = core::array::from_fn(|i| shared.value(i));
+        let memory = Memory::default();
+        let bytes = state::encode(values, &memory).unwrap();
+        assert_eq!(state::decode(&bytes).unwrap(), (values, memory));
     }
     #[test]
     fn invalid_edits_leave_queue_and_parameters_unchanged() {

@@ -125,6 +125,20 @@ is still needed for PATT.GROUP detents and original LED multiplexing; the
 existing engine TEMPO range remains VERIFY. No new circuit values are claimed.
 
 
+## LFO (DW-303 extension)
+
+The TB-303 has no LFO. LFO Rate (parameter 13) and LFO Amount (14) drive a
+free-running triangle that is added to the Cut Off Freq knob's rotation, before its
+pot taper. Rate is exponential: 0.05 Hz, 1 Hz at centre, 20 Hz. Full Amount moves
+the cutoff by half the rotation each way, stopping at the ends of the travel. At
+the default Amount of zero the output is identical to a build without the LFO.
+It is not synchronised to tempo or RUN.
+
+Snapshots carry the phase as `lfo` (0..1), or null while Amount is zero. The lamp
+advances it on animation frames between snapshots: its brightness is the triangle,
+scaled by the square root of Amount. It goes dark when snapshots stop changing,
+for example when audio stops. SYNC and QUALITY moved below the artwork to make room.
+
 ## Repaint cost
 
 The artwork's SVG filters make any repaint over it expensive. Elements that change

@@ -215,7 +215,7 @@ impl Callbacks for EditorCallbacks {
             self.display = display;
         }
         let d = self.display;
-        Some(json!({"params":values,"leds":panel_lamps(d),"selection":{"mode":d.mode,"group":d.group,"track":d.track,"section":if d.section_b {"B"}else{"A"},"pattern":d.pattern+1,"step":d.step+1,"length":d.length,"editMode":d.edit_mode},"random":RandomSetting::ALL.map(|s|(s.name(),d.random.get(s))).into_iter().collect::<std::collections::BTreeMap<_,_>>(),"error":self.error,"pending":false}).to_string())
+        Some(json!({"params":values,"leds":panel_lamps(d),"selection":{"mode":d.mode,"group":d.group,"track":d.track,"section":if d.section_b {"B"}else{"A"},"pattern":d.pattern+1,"step":d.step+1,"length":d.length,"editMode":d.edit_mode},"random":RandomSetting::ALL.map(|s|(s.name(),d.random.get(s))).into_iter().collect::<std::collections::BTreeMap<_,_>>(),"lfo":d.lfo.map(|p|f64::from(p)/65536.0),"error":self.error,"pending":false}).to_string())
     }
 }
 
@@ -431,7 +431,7 @@ mod tests {
             assert!(parse_panel(&message).is_err());
         }
         for text in [
-            r#"{"type":"edit","id":13,"value":0}"#,
+            r#"{"type":"edit","id":99,"value":0}"#,
             r#"{"type":"edit","id":1,"value":"NaN"}"#,
             r#"{"type":"edit","id":1,"value":1e309}"#,
         ] {

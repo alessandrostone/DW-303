@@ -1,14 +1,10 @@
 //! DW-303 engine behind a small C ABI for the VST3, AU, AAX and LV2 adapters
 //! in `native/`. Values cross the boundary in physical units. State uses the
 //! CLAP record, so a pattern memory saved in one format loads in the others.
-use dw303_engine::{
-    Dw303Engine,
-    link::{Memory, PanelLink},
-    params,
-};
+use dw303_engine::{Dw303Engine, link::PanelLink, params, state};
 use ravet_foundation::{
-    AudioBuffer, AudioLayout, Event, EventData, MidiMessage, ParameterId, ParameterState,
-    ProcessBlock, ProcessConfig, ProcessStatus, Processor, Transport,
+    AudioBuffer, AudioLayout, Event, EventData, MidiMessage, ParameterId, ProcessBlock,
+    ProcessConfig, ProcessStatus, Processor, Transport,
 };
 use std::fmt::Write;
 use std::sync::{
@@ -23,9 +19,6 @@ use std::sync::{
 mod editor;
 mod ffi;
 
-const STATE_PRODUCT: [u8; 8] = *b"DJWDW303";
-const STATE_VERSION: u32 = 2;
-const PARAM_BYTES: usize = 16 + params::COUNT * 8;
 /// Main-thread edits waiting for the next audio block.
 const QUEUE: usize = 256;
 /// Host MIDI and parameter events accepted per block; later ones are dropped.
@@ -343,10 +336,10 @@ impl Dw303 {
         self.shared.set(index, value)
     }
     pub fn save(&self) -> Option<Vec<u8>> {
-        encode_state(self.shared.values(), &self.shared.link.memory())
+        state::encode(self.shared.values(), &self.shared.link.memory())
     }
     pub fn load(&self, bytes: &[u8]) -> bool {
-        let Some((values, memory)) = decode_state(bytes) else {
+        let Some((values, memory)) = state::decode(bytes) else {
             return false;
         };
         self.shared.link.load_memory(memory);
@@ -365,36 +358,6 @@ fn parameter(frame_offset: usize, id: ParameterId, value: f32) -> Event {
     }
 }
 
-fn encode_state(values: [f32; params::COUNT], memory: &Memory) -> Option<Vec<u8>> {
-    let state = params::schema().ok()?.state(values).ok()?;
-    let mut bytes = vec![0; PARAM_BYTES + 4 + Memory::ENCODED_SIZE];
-    state
-        .encode(STATE_PRODUCT, STATE_VERSION, &mut bytes[..PARAM_BYTES])
-        .ok()?;
-    bytes[PARAM_BYTES..PARAM_BYTES + 4]
-        .copy_from_slice(&(Memory::ENCODED_SIZE as u32).to_le_bytes());
-    memory.encode(&mut bytes[PARAM_BYTES + 4..]).ok()?;
-    Some(bytes)
-}
-
-fn decode_state(bytes: &[u8]) -> Option<([f32; params::COUNT], Memory)> {
-    let schema = params::schema().ok()?;
-    if bytes.len() == PARAM_BYTES {
-        let state = ParameterState::decode(schema, STATE_PRODUCT, 1, bytes).ok()?;
-        return Some((*state.values(), dw303_engine::factory_memory()));
-    }
-    if bytes.len() != PARAM_BYTES + 4 + Memory::ENCODED_SIZE {
-        return None;
-    }
-    let state =
-        ParameterState::decode(schema, STATE_PRODUCT, STATE_VERSION, &bytes[..PARAM_BYTES]).ok()?;
-    let length = u32::from_le_bytes(bytes[PARAM_BYTES..PARAM_BYTES + 4].try_into().ok()?);
-    if length as usize != Memory::ENCODED_SIZE {
-        return None;
-    }
-    Some((*state.values(), Memory::decode(&bytes[PARAM_BYTES + 4..]).ok()?))
-}
-
 /// Host display text, matching the CLAP plug-in.
 pub fn value_text(index: usize, value: f32) -> Option<String> {
     let d = params::DESCRIPTORS.get(index)?;
@@ -404,6 +367,9 @@ pub fn value_text(index: usize, value: f32) -> Option<String> {
     let mut text = String::new();
     match d.id {
         params::TEMPO => write!(text, "{value:.1} BPM").ok()?,
+        params::LFO_RATE => {
+            write!(text, "{:.2} Hz", params::lfo_hertz(f64::from(value))).ok()?
+        }
         params::RUN => text.push_str(if value < 0.5 { "Stopped" } else { "Running" }),
         params::WAVEFORM => text.push_str(if value < 0.5 { "Saw" } else { "Square" }),
         params::SYNC_MODE => text.push_str(match value.round() as i32 {
@@ -435,6 +401,10 @@ pub fn text_value(index: usize, text: &str) -> Option<f32> {
     };
     if let Some(choice) = choice {
         return Some(choice);
+    }
+    if d.id == params::LFO_RATE {
+        let hertz = text.trim_end_matches("Hz").trim().parse().ok()?;
+        return params::lfo_rotation(hertz).map(|r| r as f32);
     }
     let number: f32 = text.trim_end_matches("BPM").trim().parse().ok()?;
     let value = if d.unit.is_empty() && d.range.intervals().is_none() {
