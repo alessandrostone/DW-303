@@ -128,6 +128,13 @@ pub enum PanelAction {
     RandomSetting(RandomSetting, u8),
     /// Restore the default generator settings.
     ResetRandomSettings,
+    /// Make the selected pattern one step longer, up to sixteen (fifteen for a
+    /// triplet pattern). DW-303 extension: unlike FUNCTION + STEP it keeps the
+    /// timing data and is accepted while running; ignored in the track modes.
+    Lengthen,
+    /// Make the selected pattern one step shorter, down to one. The hidden steps
+    /// return with [`Self::Lengthen`].
+    Shorten,
 }
 /// Invalid selector or key input; memory remains unchanged.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -257,6 +264,9 @@ pub struct Editor {
     /// Last randomized pattern and the contents [`PanelAction::UndoRandomize`] restores.
     undo: Option<(PatternRef, Pattern)>,
     random: RandomSettings,
+    /// Contents before the sounding step was cut off by [`PanelAction::Shorten`];
+    /// that step finishes from here, then the pattern ends.
+    cut: Option<Pattern>,
 }
 impl Default for Editor {
     fn default() -> Self {
@@ -306,6 +316,7 @@ impl Editor {
             group_knob: 0,
             undo: None,
             random: RandomSettings::default(),
+            cut: None,
         }
     }
     /// MODE switch position.
@@ -360,6 +371,39 @@ impl Editor {
         self.selection.step = 0;
         self.recalled = None;
         self.displayed = None;
+    }
+    /// Change the selected pattern's length by one step, keeping its entries.
+    fn resize(&mut self, memory: &mut Memory, longer: bool, out: &mut EditOutput) {
+        if !self.in_pattern_mode() {
+            return;
+        }
+        let index = self.pattern_index();
+        let p = &mut memory.bank.patterns[index];
+        let length = p.length.clamp(1, 16);
+        let maximum = if p.triplet { 15 } else { 16 };
+        let new = if longer {
+            (length + 1).min(maximum).max(length)
+        } else {
+            (length - 1).max(1)
+        };
+        if new == length {
+            return;
+        }
+        if let Some((playing, step)) = self.last_position
+            && self.running
+            && playing == index
+        {
+            if step >= i64::from(new) {
+                self.cut.get_or_insert(*p);
+            } else {
+                self.cut = None;
+            }
+        }
+        p.length = new;
+        out.changed = true;
+        if self.pitch_cursor > new || self.time_cursor >= new {
+            self.rewind_cursors();
+        }
     }
     fn select_chain(&mut self) {
         let mut first = self.selection.pattern.pattern;
@@ -529,13 +573,18 @@ impl Editor {
                 }
             }
             PanelAction::ResetRandomSettings => self.random = RandomSettings::default(),
+            PanelAction::Lengthen => self.resize(memory, true, &mut out),
+            PanelAction::Shorten => self.resize(memory, false, &mut out),
             PanelAction::UndoRandomize => {
                 let index = self.pattern_index();
                 if self.in_pattern_mode()
                     && let Some((selected, previous)) = &mut self.undo
                     && *selected == self.selection.pattern
                 {
-                    core::mem::swap(&mut memory.bank.patterns[index], previous);
+                    // Randomize leaves length and triplet alone, so Undo does too.
+                    let current = &mut memory.bank.patterns[index];
+                    core::mem::swap(&mut current.steps, &mut previous.steps);
+                    core::mem::swap(&mut current.time, &mut previous.time);
                     self.rewind_cursors();
                     out.changed = true;
                 }
@@ -1072,6 +1121,7 @@ impl Editor {
                 self.selection.pattern
             };
             self.last_position = None;
+            self.cut = None;
             self.rebuild_chain();
             self.restart = false;
         }
@@ -1080,6 +1130,23 @@ impl Editor {
         // have resync set by the clock and restart above, so no catch-up loop.
         let old = &memory.bank.patterns[self.playing.index().unwrap_or(0)];
         let duration = f64::from(old.length.clamp(1, 16)) / if old.triplet { 3.0 } else { 4.0 };
+        if let Some(before) = self.cut {
+            let rate = if before.triplet { 3.0 } else { 4.0 };
+            let position = ((beat - self.origin) * rate).max(0.0);
+            let sounding = self.last_position.map_or(0, |(_, step)| step);
+            if (position + 1.0e-9) as i64 <= sounding {
+                let event = StepEvent {
+                    index: sounding,
+                    phase: (position - sounding as f64).max(0.0),
+                    edge: false,
+                    ..event
+                };
+                return sequencer.tick_at(&before, event);
+            }
+            // The cut step is over: make the shortened pattern end exactly here.
+            self.cut = None;
+            self.origin += (sounding + 1) as f64 / rate - duration;
+        }
         if beat - self.origin + 1.0e-9 >= duration {
             self.origin += duration;
             self.last_position = None;

@@ -313,9 +313,23 @@ It works in Pattern Play and Pattern Write, also while running (the change is
 heard at once), and is ignored in the track modes. While a pattern is queued, the
 selected pattern is the queued one, not the one sounding.
 
-`PanelAction::UndoRandomize` swaps the last randomized pattern with its previous
-contents, so a second undo is a redo and later manual edits are not lost. There is
+`PanelAction::UndoRandomize` swaps the last randomized pattern's pitch and time
+entries with the previous ones, so a second undo is a redo and later manual edits
+are not lost. Length and triplet setting stay. There is
 one level, it applies only while that pattern is selected, and it is not saved.
+
+### Pattern length (DW-303 extension)
+
+`PanelAction::Lengthen` and `Shorten` change the selected pattern by one step, from
+1 to 16 (15 for a triplet pattern, as with FUNCTION + STEP). Unlike FUNCTION +
+STEP they keep all sixteen entries, so hidden steps return when the pattern grows
+again, and they work in Pattern Play and Pattern Write, also while running. The
+track modes ignore them. The length is the pattern's stored length: state v2 is
+unchanged. As with Randomize, a queued pattern is the selected one.
+
+If the sounding step is cut off, it finishes unchanged and the pattern then ends:
+the next step is step 1, or the next pattern of a chain. No step is retriggered,
+shortened or skipped, and later steps stay on the clock's grid.
 
 ### Panel LED output
 

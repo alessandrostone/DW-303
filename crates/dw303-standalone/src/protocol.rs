@@ -14,15 +14,19 @@ pub(crate) fn parse_panel(text: &str) -> Result<Option<PanelAction>, &'static st
     }
     let object = value.as_object().ok_or("Invalid panel message")?;
     let action = value["action"].as_str().ok_or("Invalid panel action")?;
-    if matches!(action, "undo-randomize" | "random-reset") {
-        if object.len() != 2 {
-            return Err("Invalid randomize fields");
-        }
-        return Ok(Some(if action == "random-reset" {
-            PanelAction::ResetRandomSettings
+    let plain = match action {
+        "undo-randomize" => Some(PanelAction::UndoRandomize),
+        "random-reset" => Some(PanelAction::ResetRandomSettings),
+        "lengthen" => Some(PanelAction::Lengthen),
+        "shorten" => Some(PanelAction::Shorten),
+        _ => None,
+    };
+    if plain.is_some() {
+        return if object.len() == 2 {
+            Ok(plain)
         } else {
-            PanelAction::UndoRandomize
-        }));
+            Err("Invalid pattern tool fields")
+        };
     }
     if action == "random-setting" {
         let setting = value["key"].as_str().and_then(RandomSetting::from_name);
