@@ -15,10 +15,15 @@ Every editor is RAVET's web view (`ravet-webview`) showing `editor/index.html`.
 
 | Format | Adapter | Identity |
 |---|---|---|
-| VST3 | `native/vst3.cpp`: single component (processor and controller), event input bus | class `6EBA43A8-0B10434D-BB6916BD-D029E63A`, `Instrument\|Synth` |
-| AUv2 | `native/au.mm`: `MusicDeviceBase`, Cocoa view factory | `aumu` `D303` `Djwh` |
-| AAX | `native/aax.cpp`: Native, MIDI input and transport nodes | manufacturer `Djwh`, product `D303`, native `D3n2` |
-| LV2 | `native/lv2.cpp`: atom MIDI/time input, Cocoa (macOS) or X11 (Linux) UI via instance-access | `https://djwaudio.co/plugins/dw-303` |
+| VST3 | `native/vst3.cpp`: single component (processor and controller), event input bus | class `E1F1FE06-6F8646FB-B4115322-94B6C139`, `Instrument\|Synth` |
+| AUv2 | `native/au.mm`: `MusicDeviceBase`, Cocoa view factory | `aumu` `S303` `Ston` |
+| AAX | `native/aax.cpp`: Native, MIDI input and transport nodes | manufacturer `Ston`, product `S303`, native `D3n2` |
+| LV2 | `native/lv2.cpp`: atom MIDI/time input, Cocoa (macOS) or X11 (Linux) UI via instance-access | `urn:stonae:stonae-303` |
+
+In this fork the VST3, AU, AAX and LV2 plug-ins are named STONAE 303 and have
+their own identities, so they install beside the official DW-303. The CLAP
+plug-in and standalone app still use the DW-303 name and identity, and the
+scripts in `installer/` still expect the DW-303 bundle names.
 
 Every format has stereo output, MIDI note input, the twenty parameters with
 the CLAP parameter IDs, host transport for SYNC = Host, the full panel editor
@@ -68,7 +73,7 @@ with `LICENSE.txt` and `THIRD-PARTY.txt`. Nothing is installed. `--check` runs:
 - AAX SDK entry points. Pro Tools loads only PACE-signed AAX bundles, so AAX
   loading is verified with a release build.
 
-`auval -v aumu D303 Djwh` also passes when the component is installed.
+`auval -v aumu S303 Ston` also passes when the component is installed.
 
 ### Windows
 
@@ -88,7 +93,7 @@ The `.nupkg` is a zip: download it from
 py -3 scripts\bundle-plugins.py --check
 ```
 
-This stages `VST3\DW-303.vst3`, `CLAP\DW-303.clap` and `Standalone\DW-303.exe`,
+This stages `VST3\STONAE 303.vst3`, `CLAP\DW-303.clap` and `Standalone\DW-303.exe`,
 each with the SDK's `WebView2Loader.dll` beside the binary that loads it, and
 `--check` runs the VST3 validator. Its licence is added to `THIRD-PARTY.txt`.
 
@@ -123,7 +128,7 @@ Python 3.11+ and `vst3`/`lv2` in `target/sdks` as above. Then:
 python3 scripts/bundle-plugins.py --check
 ```
 
-This stages `VST3/DW-303.vst3`, `LV2/dw-303.lv2`, `CLAP/DW-303.clap` and
+This stages `VST3/STONAE 303.vst3`, `LV2/dw-303.lv2`, `CLAP/DW-303.clap` and
 `Standalone/DW-303`; `--check` runs the VST3 validator and `dw303-lv2-smoke`.
 RAVET and Rust symbols are kept private to each Linux binary, so the CLAP,
 VST3 and LV2 copies can load in one host process. Linux builds paint the panel

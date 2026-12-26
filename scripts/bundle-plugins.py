@@ -203,15 +203,15 @@ def main_portable(args, parser):
         shutil.rmtree(output)
     if cross:
         # Standard bundle layout, which the SDK builds only on a Windows host.
-        bundle = output / "VST3/DW-303.vst3"
+        bundle = output / "VST3/STONAE 303.vst3"
         binary = bundle / "Contents/x86_64-win"
         binary.mkdir(parents=True)
-        shutil.copy2(build / "VST3/DW-303.vst3", binary / "DW-303.vst3")
+        shutil.copy2(build / "VST3/STONAE 303.vst3", binary / "STONAE 303.vst3")
         shutil.copy2(loader, binary / "WebView2Loader.dll")
         (bundle / "Contents/Resources").mkdir()
         shutil.copy2(ROOT / "LICENSE", bundle / "Contents/Resources/LICENSE.txt")
     else:
-        replace(build / "VST3/Release/DW-303.vst3", output / "VST3/DW-303.vst3")
+        replace(build / "VST3/Release/STONAE 303.vst3", output / "VST3/STONAE 303.vst3")
     if has_lv2:
         replace(build / "LV2/dw-303.lv2", output / "LV2/dw-303.lv2")
     (output / "CLAP").mkdir(parents=True)
@@ -229,7 +229,7 @@ def main_portable(args, parser):
     notices = third_party(sdk, triple)
     shutil.copy2(ROOT / "LICENSE", output / "LICENSE.txt")
     (output / "THIRD-PARTY.txt").write_text(notices, encoding="utf-8")
-    (output / "VST3/DW-303.vst3/Contents/Resources/THIRD-PARTY.txt").write_text(notices, encoding="utf-8")
+    (output / "VST3/STONAE 303.vst3/Contents/Resources/THIRD-PARTY.txt").write_text(notices, encoding="utf-8")
     if has_lv2:
         (output / "LV2/dw-303.lv2/THIRD-PARTY.txt").write_text(notices, encoding="utf-8")
 
@@ -240,7 +240,7 @@ def main_portable(args, parser):
             if not shutil.which("wine"):
                 parser.error("--check with --cross-windows runs the validator under Wine; install wine")
             validator.insert(0, "wine")
-        subprocess.run([*validator, str(output / "VST3/DW-303.vst3")], cwd=ROOT, check=True)
+        subprocess.run([*validator, str(output / "VST3/STONAE 303.vst3")], cwd=ROOT, check=True)
         if has_lv2:
             subprocess.run([str(build / "dw303-lv2-smoke"), str(output / "LV2/dw-303.lv2")], cwd=ROOT, check=True)
     for path in sorted(output.rglob("*")):
@@ -293,9 +293,9 @@ def main():
         targets += ["validator", "dw303-au-smoke"] + (["dw303-lv2-smoke"] if has_lv2 else [])
     run("cmake", "--build", build, "--target", *targets, "--parallel")
 
-    staged = {"VST3": build / "VST3/Release/DW-303.vst3", "AU": build / "AU/DW-303.component"}
+    staged = {"VST3": build / "VST3/Release/STONAE 303.vst3", "AU": build / "AU/STONAE 303.component"}
     if has_aax:
-        staged["AAX"] = build / "AAX/DW-303.aaxplugin"
+        staged["AAX"] = build / "AAX/STONAE 303.aaxplugin"
     if has_lv2:
         staged["LV2"] = build / "LV2/dw-303.lv2"
     for kind, source in staged.items():
@@ -324,12 +324,12 @@ def main():
         run("codesign", "--force", "--sign", "-", output / "LV2/dw-303.lv2/dw-303.dylib")
 
     if args.check:
-        run(build / "bin/Release/validator", output / "VST3/DW-303.vst3")
-        run(build / "dw303-au-smoke", output / "AU/DW-303.component")
+        run(build / "bin/Release/validator", output / "VST3/STONAE 303.vst3")
+        run(build / "dw303-au-smoke", output / "AU/STONAE 303.component")
         if has_lv2:
             run(build / "dw303-lv2-smoke", output / "LV2/dw-303.lv2")
         if has_aax:
-            check_aax(output / "AAX/DW-303.aaxplugin")
+            check_aax(output / "AAX/STONAE 303.aaxplugin")
     for path in sorted(output.glob("*/*")):
         print(path)
 
