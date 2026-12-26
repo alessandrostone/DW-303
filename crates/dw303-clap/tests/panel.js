@@ -83,6 +83,9 @@ send({13:0.5,14:1,15:0,16:1},[null,null,null,null]);assert.equal(frames.length,0
 send({},[0,0.25,null,null]);assert.equal(frames.length,1);frame(0);near(glow(0),0.5);near(glow(1),1);frame(250);near(glow(0),1);near(glow(1),0.975);assert.equal(glow(2),0);assert.equal(glow(3),0);
 send({14:0.25,20:1},[0.25,null,null,0.75]);assert.equal(frames.length,1);frame(250);near(glow(0),0.5);assert.equal(glow(1),0);near(glow(3),0);frame(500);near(glow(0),0.25);
 frame(700);for(const n of [0,1,2,3])assert.equal(glow(n),0);assert.equal(frames.length,0);}
+// Saturator and distortion knobs start off, fully wet and at centre tone, and post like the others.
+assert.deepStrictEqual([21,22,23,24].map(id=>nodes.get('param-'+id).attrs['aria-valuetext']),['0.0','10.0','0.0','5.0']);
+for(const id of [21,22,23,24]){evaluate(`controls.get(${id}).commit(0.25)`);assert.deepStrictEqual(messages.splice(0).map(m=>[m.type,m.value]),[['edit',0.25]]);}
 // Randomize settings: toggle, snapshot, one message per finished change, no snap-back while dragging.
 const settings=nodes.get('random-settings'),density=nodes.get('random-density'),plain=()=>messages.splice(0).map(m=>JSON.parse(JSON.stringify(m)));
 settings.hidden=true;nodes.get('random-open').emit('click');assert.equal(settings.hidden,false);assert.equal(nodes.get('random-open').attrs['aria-expanded'],'true');

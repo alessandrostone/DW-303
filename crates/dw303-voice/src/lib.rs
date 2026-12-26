@@ -1,7 +1,7 @@
 //! The complete DW-303 signal path, following the TB-303 block diagram:
 //!
 //! ```text
-//! PitchCv -> Vco -> WAVEFORM -> Vcf --(output + resonance tap)--> Vca -> OutputStage
+//! PitchCv -> Vco -> WAVEFORM -> Vcf --(output + resonance tap)--> Vca -> (drive) -> OutputStage
 //! TriggerPulse -> Meg -> Accent (VR7) -> AccentSweep (VR4B) -> FilterControl -^
 //!              -> Veg (C42/Q31) --------------------------------------------^ (Vca)
 //! ```
@@ -10,7 +10,10 @@
 //!
 //! The circuit runs at an oversampled rate (1x/2x/4x/8x, chosen from the
 //! host rate by [`oversampling_for`]) and is decimated with f64 elliptic
-//! half-band stages.
+//! half-band stages. The saturator and distortion (`drive`) are extensions, off by default.
+mod drive;
+
+use drive::{Distortion, Saturator};
 use dw303_env::{
     Accent, AccentSweep, FilterControl, Meg, OutputStage, TriggerPulse, Vca, VcfSignals, Veg,
 };
@@ -85,6 +88,11 @@ pub struct Knobs {
     pub decay: f64,
     pub accent: f64,
     pub volume: f64,
+    /// Extensions: zero drive bypasses each effect.
+    pub saturator_drive: f64,
+    pub saturator_mix: f64,
+    pub distortion_drive: f64,
+    pub distortion_tone: f64,
     pub square: bool,
 }
 
@@ -98,6 +106,10 @@ impl Knobs {
             self.decay,
             self.accent,
             self.volume,
+            self.saturator_drive,
+            self.saturator_mix,
+            self.distortion_drive,
+            self.distortion_tone,
         ]
         .into_iter()
         .all(f64::is_finite)
@@ -114,6 +126,10 @@ impl Default for Knobs {
             decay: 0.5,
             accent: 0.5,
             volume: 0.7,
+            saturator_drive: 0.0,
+            saturator_mix: 1.0,
+            distortion_drive: 0.0,
+            distortion_tone: 0.5,
             square: false,
         }
     }
@@ -176,6 +192,8 @@ pub struct Voice {
     sweep: AccentSweep,
     filter_control: FilterControl,
     vca: Vca,
+    saturator: Saturator,
+    distortion: Distortion,
     output: OutputStage,
     decimators: [ConfiguredHalfBand2x; MAX_DECIMATION_STAGES],
     ratio: RateRatio,
@@ -208,6 +226,8 @@ impl Voice {
             sweep: AccentSweep::new(dw303_env::Components::NOMINAL),
             filter_control: FilterControl::new(calibrated_env_components()),
             vca: Vca::new(dw303_env::Components::NOMINAL),
+            saturator: Saturator::default(),
+            distortion: Distortion::default(),
             output: OutputStage::new(dw303_env::Components::NOMINAL),
             decimators: core::array::from_fn(|_| ConfiguredHalfBand2x::new(design, design)),
             ratio: RateRatio::Over(4),
@@ -246,6 +266,8 @@ impl Voice {
         if !ok {
             return Err(VoiceError::InvalidSampleRate);
         }
+        self.saturator.prepare(rate);
+        self.distortion.prepare(rate);
         self.ratio = ratio;
         // Harmonics above the host band are removed by the decimator anyway.
         self.vco
@@ -266,6 +288,8 @@ impl Voice {
         self.sweep.reset();
         self.filter_control.reset();
         self.vca.reset();
+        self.saturator.reset();
+        self.distortion.reset();
         self.output.reset();
         for d in &mut self.decimators {
             d.reset();
@@ -320,6 +344,13 @@ impl Voice {
         s(&mut self.knobs.decay, self.target.decay);
         s(&mut self.knobs.accent, self.target.accent);
         s(&mut self.knobs.volume, self.target.volume);
+        s(&mut self.knobs.saturator_drive, self.target.saturator_drive);
+        s(&mut self.knobs.saturator_mix, self.target.saturator_mix);
+        s(
+            &mut self.knobs.distortion_drive,
+            self.target.distortion_drive,
+        );
+        s(&mut self.knobs.distortion_tone, self.target.distortion_tone);
         self.knobs.square = self.target.square;
         self.knobs_settled = self.knobs == self.target && self.target.all_finite();
     }
@@ -349,7 +380,11 @@ impl Voice {
             veg_current,
             accent_wiper,
         );
-        self.output.tick(vca, k.volume, 0.0)
+        let driven = self.saturator.tick(vca, k.saturator_drive, k.saturator_mix);
+        let driven = self
+            .distortion
+            .tick(driven, k.distortion_drive, k.distortion_tone);
+        self.output.tick(driven, k.volume, 0.0)
     }
 
     /// Render one host-rate sample (digital full scale = `FULL_SCALE_VOLTS`).
@@ -539,6 +574,10 @@ mod tests {
                 k.decay,
                 k.accent,
                 k.volume,
+                k.saturator_drive,
+                k.saturator_mix,
+                k.distortion_drive,
+                k.distortion_tone,
             ]
             .map(f64::to_bits)
         };

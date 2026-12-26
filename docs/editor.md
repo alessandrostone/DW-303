@@ -141,6 +141,21 @@ the triangle, scaled by the square root of Amount. They go dark when snapshots s
 changing, for example when audio stops. The LFOs take the logo's place in the
 artwork; the logo is moved by a `transform`, and SYNC and QUALITY sit below.
 
+## Saturator and distortion (DW-303 extensions)
+
+The TB-303 has neither. Both sit between the VCA and VOLUME, so VOLUME changes only
+loudness, and run at the circuit rate, before decimation. They are designed by
+measurement and do not model a circuit (`crates/dw303-voice/src/drive.rs`).
+
+- **Saturator**, Drive and Mix (parameters 21, 22): asymmetric tanh, which adds
+  even harmonics. Most of the bass below 150 Hz bypasses the curve.
+- **Distortion**, Drive and Tone (23, 24): a low cut, hard symmetric clipping and
+  a low-pass from 700 Hz to 12 kHz.
+
+Makeup gain follows Drive, so it changes the sound much more than the level. At
+the default Drive of zero the output is identical to a build without the effects.
+VOLUME and the LFO columns moved left to make room.
+
 ## Repaint cost
 
 The artwork's SVG filters make any repaint over it expensive. Elements that change

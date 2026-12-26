@@ -27,7 +27,13 @@ pub const LFOS: [(ParameterId, ParameterId); 4] = [
     (ParameterId(19), ParameterId(20)),
 ];
 
-pub const COUNT: usize = 20;
+/// DW-303 extensions: saturator and distortion before VOLUME, off at zero drive.
+pub const SATURATOR_DRIVE: ParameterId = ParameterId(21);
+pub const SATURATOR_MIX: ParameterId = ParameterId(22);
+pub const DISTORTION_DRIVE: ParameterId = ParameterId(23);
+pub const DISTORTION_TONE: ParameterId = ParameterId(24);
+
+pub const COUNT: usize = 24;
 
 /// Knobs are panel rotation fractions (0 = fully counter-clockwise); the
 /// circuit crates apply the pot tapers themselves.
@@ -109,6 +115,10 @@ pub static DESCRIPTORS: [ParameterDescriptor<'static>; COUNT] = [
     knob(LFOS[2].1, "Env Mod LFO Amount", 0.0),
     knob(LFOS[3].0, "Decay LFO Rate", 0.5),
     knob(LFOS[3].1, "Decay LFO Amount", 0.0),
+    knob(SATURATOR_DRIVE, "Saturator Drive", 0.0),
+    knob(SATURATOR_MIX, "Saturator Mix", 1.0),
+    knob(DISTORTION_DRIVE, "Distortion Drive", 0.0),
+    knob(DISTORTION_TONE, "Distortion Tone", 0.5),
 ];
 
 /// Whether a parameter is an LFO Rate, which displays in Hz.
