@@ -1,7 +1,7 @@
 //! Bounded front-panel exchange. Producers serialize on the main thread; only
 //! one audio consumer/publisher may use a link. Audio mutex access never waits.
 pub use dw303_sequencer::edit::{Button, Editor, Led, Leds, Mode, PanelAction};
-pub use dw303_sequencer::{Memory, Section};
+pub use dw303_sequencer::{Memory, RandomSetting, RandomSettings, Section};
 use std::sync::{
     Mutex,
     atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
@@ -33,6 +33,8 @@ pub struct Display {
     pub step: u8,
     /// Transport state.
     pub running: bool,
+    /// Randomize settings.
+    pub random: RandomSettings,
 }
 /// Shared panel, display and complete memory exchange.
 pub struct PanelLink {
@@ -43,6 +45,7 @@ pub struct PanelLink {
     sequence: AtomicU32,
     leds: [AtomicU64; 2],
     status: AtomicU64,
+    random: AtomicU64,
     memory: Mutex<Memory>,
     pending: Mutex<Option<Memory>>,
     generation: AtomicU32,
@@ -63,6 +66,7 @@ impl PanelLink {
             sequence: AtomicU32::new(0),
             leds: encode_leds(Editor::new().leds(&crate::factory_memory())).map(AtomicU64::new),
             status: AtomicU64::new(2),
+            random: AtomicU64::new(random_word(RandomSettings::default())),
             memory: Mutex::new(crate::factory_memory()),
             pending: Mutex::new(None),
             generation: AtomicU32::new(0),
@@ -162,7 +166,14 @@ impl PanelLink {
             slot.store(word, Ordering::SeqCst);
         }
         self.status.store(status, Ordering::SeqCst);
+        self.random
+            .store(random_word(editor.random_settings()), Ordering::SeqCst);
         self.sequence.fetch_add(1, Ordering::SeqCst);
+    }
+    /// Last published Randomize settings; they outlive the engine and the editor
+    /// view, but are not part of the saved state.
+    pub fn random_settings(&self) -> RandomSettings {
+        RandomSettings::from_bytes(self.random.load(Ordering::SeqCst).to_le_bytes())
     }
     /// Main-thread reader: bounded attempts; retain last display if None.
     pub fn display(&self) -> Option<Display> {
@@ -173,6 +184,7 @@ impl PanelLink {
             }
             let words = self.leds.each_ref().map(|s| s.load(Ordering::SeqCst));
             let s = self.status.load(Ordering::SeqCst);
+            let random = self.random_settings();
             if before == self.sequence.load(Ordering::SeqCst) {
                 return Some(Display {
                     leds: decode_leds(words),
@@ -184,11 +196,15 @@ impl PanelLink {
                     track: (s >> 32) as u8,
                     step: (s >> 40) as u8,
                     running: (s >> 48) & 1 != 0,
+                    random,
                 });
             }
         }
         None
     }
+}
+fn random_word(settings: RandomSettings) -> u64 {
+    u64::from_le_bytes(settings.to_bytes())
 }
 /// MODE legend detent order.
 pub fn mode_index(mode: Mode) -> u8 {
@@ -256,6 +272,12 @@ fn encode_action(a: PanelAction) -> u32 {
         PanelAction::Group(n) => 3 << 16 | n as u32,
         PanelAction::Track(n) => 4 << 16 | n as u32,
         PanelAction::Section(s) => 5 << 16 | u32::from(s == Section::B),
+        PanelAction::Randomize(seed) => 6 << 16 | u32::from(seed),
+        PanelAction::UndoRandomize => 7 << 16,
+        PanelAction::RandomSetting(setting, value) => {
+            8 << 16 | (setting as u32) << 8 | u32::from(value)
+        }
+        PanelAction::ResetRandomSettings => 9 << 16,
     }
 }
 fn decode_action(w: u32) -> Option<PanelAction> {
@@ -273,6 +295,10 @@ fn decode_action(w: u32) -> Option<PanelAction> {
         3 => PanelAction::Group(n as u8),
         4 => PanelAction::Track(n as u8),
         5 => PanelAction::Section(if n == 0 { Section::A } else { Section::B }),
+        6 => PanelAction::Randomize(n as u16),
+        7 => PanelAction::UndoRandomize,
+        8 => PanelAction::RandomSetting(*RandomSetting::ALL.get((n >> 8) as usize)?, n as u8),
+        9 => PanelAction::ResetRandomSettings,
         _ => return None,
     })
 }
@@ -348,6 +374,23 @@ mod tests {
             );
         }
         assert_eq!(l.pop(), None);
+    }
+    #[test]
+    fn randomize_actions_roundtrip() {
+        for action in [
+            PanelAction::Randomize(0),
+            PanelAction::Randomize(u16::MAX),
+            PanelAction::UndoRandomize,
+        ] {
+            assert_eq!(decode_action(encode_action(action)), Some(action));
+        }
+        for setting in RandomSetting::ALL {
+            let action = PanelAction::RandomSetting(setting, setting.maximum());
+            assert_eq!(decode_action(encode_action(action)), Some(action));
+        }
+        let reset = PanelAction::ResetRandomSettings;
+        assert_eq!(decode_action(encode_action(reset)), Some(reset));
+        assert_eq!(decode_action(8 << 16 | 8 << 8), None);
     }
     #[test]
     fn concurrent_ring_preserves_actions() {

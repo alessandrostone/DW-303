@@ -73,9 +73,18 @@ now reach the audio-thread sequencer editor:
 {"type":"panel","action":"mode","value":3}
 {"type":"panel","action":"pattern-group","value":6}
 {"type":"panel","action":"section","value":1}
+{"type":"panel","action":"randomize","value":303}
+{"type":"panel","action":"undo-randomize"}
+{"type":"panel","action":"random-setting","key":"density","value":60}
+{"type":"panel","action":"random-reset"}
 ```
 
-Button objects require exactly four fields; selector objects exactly three.
+Button objects require exactly four fields; selector and `randomize` objects
+exactly three; `random-setting` four; `undo-randomize` and `random-reset` two. The
+`randomize` value is a seed, 0..65535. Its Randomize (R) and Undo (Shift+R)
+buttons sit below the artwork and are disabled in the track modes. Settings…
+opens the generator settings, which snapshots report under `random`; a slider
+posts once, when released. See [sequencer.md](sequencer.md) for their ranges.
 Unknown keys/edges/actions, missing or extra fields, fractional/negative/out of
 range values, and messages over 4096 bytes reject before queueing. MODE accepts
 0..3, PATT.GROUP 0..6, section 0..1. MODE labels are Track Write, Track Play,
@@ -111,6 +120,14 @@ close/reopen while playing or holding a panel key. Hardware/manual comparison
 is still needed for PATT.GROUP detents and original LED multiplexing; the
 existing engine TEMPO range remains VERIFY. No new circuit values are claimed.
 
+
+## Repaint cost
+
+The artwork's SVG filters make any repaint over it expensive. Elements that change
+often while playing (`#status`, `#random-settings`) therefore have their own layer
+(`will-change:transform`), and snapshots must not rewrite unchanged text: in WebKit
+even equal text repaints. Measured on macOS with 20 snapshots a second and a
+moving step: the status layer cut the WebKit GPU process from 82% to 27% of a core.
 
 ## Knob and switch artwork (2026-10-13)
 

@@ -681,3 +681,214 @@ fn pitch_entry_and_recall_stop_at_pattern_length() {
     }
     assert!(tap(&mut e, &mut m, Button::Tap).preview.is_none());
 }
+
+fn random_settings(values: &[(RandomSetting, u8)]) -> RandomSettings {
+    let mut settings = RandomSettings::default();
+    for &(setting, value) in values {
+        assert!(settings.set(setting, value));
+    }
+    settings
+}
+
+#[test]
+fn randomized_patterns_are_repeatable_and_follow_default_settings() {
+    let source = Pattern {
+        length: 12,
+        triplet: true,
+        ..Pattern::default()
+    };
+    let settings = RandomSettings::default();
+    let (mut notes, mut rests, mut accents, mut slides) = (0, 0, 0, 0);
+    let mut previous = source;
+    for seed in 0..=u16::MAX {
+        let mut p = source;
+        p.randomize(seed, &settings);
+        let mut again = Pattern {
+            time: [Time::Rest; 16],
+            ..source
+        };
+        again.randomize(seed, &settings);
+        assert_eq!(p, again, "only seed and settings decide the entries");
+        assert_ne!(p, previous, "adjacent seeds differ");
+        assert_eq!((p.length, p.triplet), (12, true));
+        assert_eq!(p.time[0], Time::Note);
+        assert!(p.time.windows(2).all(|t| t != [Time::Rest, Time::Tie]));
+        assert!(p.steps.iter().all(|s| [0, 3, 5, 7, 10].contains(&s.pitch)));
+        notes += p.time.iter().filter(|t| **t == Time::Note).count();
+        rests += p.time.iter().filter(|t| **t == Time::Rest).count();
+        accents += p.steps.iter().filter(|s| s.accent).count();
+        slides += p.steps.iter().filter(|s| s.slide).count();
+        previous = p;
+    }
+    let share = |n: usize| n as f64 / (65536.0 * 16.0);
+    assert!((0.65..0.80).contains(&share(notes)), "{}", share(notes));
+    assert!((0.15..0.22).contains(&share(rests)), "{}", share(rests));
+    assert!((0.27..0.29).contains(&share(accents)), "{}", share(accents));
+    assert!((0.21..0.23).contains(&share(slides)), "{}", share(slides));
+}
+
+#[test]
+fn random_settings_shape_the_pattern_across_their_range() {
+    use RandomSetting as R;
+    let all = |settings: RandomSettings| {
+        (0..2000).map(move |seed| {
+            let mut p = Pattern::default();
+            p.randomize(seed, &settings);
+            p
+        })
+    };
+    // Every scale and key stays in range, uses all its notes and no others.
+    let sizes = [5, 6, 7, 7, 7, 7, 7, 12];
+    for (scale, size) in sizes.into_iter().enumerate() {
+        for key in 0..12 {
+            let mut seen = [false; 12];
+            for p in all(random_settings(&[(R::Scale, scale as u8), (R::Key, key)])).take(200) {
+                p.steps
+                    .iter()
+                    .for_each(|s| seen[usize::from(s.pitch)] = true);
+            }
+            assert!(seen[usize::from(key)]);
+            assert_eq!(seen.iter().filter(|s| **s).count(), size);
+        }
+    }
+    // A minor pentatonic: A C D E G.
+    for p in all(random_settings(&[(R::Key, 9)])) {
+        assert!(p.steps.iter().all(|s| [9, 0, 2, 4, 7].contains(&s.pitch)));
+    }
+    for p in all(random_settings(&[
+        (R::Density, 0),
+        (R::Root, 100),
+        (R::Octaves, 0),
+    ])) {
+        assert_eq!(p.time[0], Time::Note);
+        assert!(p.time[1..].iter().all(|t| *t == Time::Rest));
+        assert!(
+            p.steps
+                .iter()
+                .all(|s| s.pitch == 0 && s.octave == Octave::Mid)
+        );
+    }
+    for p in all(random_settings(&[
+        (R::Density, 100),
+        (R::Ties, 0),
+        (R::Accents, 100),
+        (R::Slides, 0),
+        (R::Root, 0),
+        (R::Octaves, 100),
+    ])) {
+        assert_eq!(p.time, [Time::Note; 16]);
+        assert!(p.steps.iter().all(|s| s.accent && !s.slide));
+        assert!(
+            p.steps
+                .iter()
+                .all(|s| s.pitch != 0 && s.octave != Octave::Mid)
+        );
+    }
+    // More density always means fewer rests on average.
+    let rests = |density| {
+        all(random_settings(&[(R::Density, density)]))
+            .map(|p| p.time.iter().filter(|t| **t == Time::Rest).count())
+            .sum::<usize>()
+    };
+    assert!((0..10).all(|n| rests(n * 10) > rests(n * 10 + 10)));
+}
+
+#[test]
+fn random_settings_reject_bad_values_and_reset() {
+    let mut e = Editor::new();
+    let mut m = Memory::default();
+    for setting in RandomSetting::ALL {
+        assert_eq!(RandomSetting::from_name(setting.name()), Some(setting));
+        let max = setting.maximum();
+        e.action(&mut m, PanelAction::RandomSetting(setting, max))
+            .unwrap();
+        assert_eq!(e.random_settings().get(setting), max);
+        assert_eq!(
+            e.action(&mut m, PanelAction::RandomSetting(setting, max + 1)),
+            Err(EditError::InvalidAction)
+        );
+        assert_eq!(e.random_settings().get(setting), max);
+    }
+    let settings = e.random_settings();
+    assert_eq!(RandomSettings::from_bytes(settings.to_bytes()), settings);
+    assert_eq!(
+        RandomSettings::from_bytes([255; 8]),
+        RandomSettings::default()
+    );
+    let mut expected = m.clone();
+    expected.bank.patterns[0].randomize(5, &settings);
+    e.action(&mut m, PanelAction::Randomize(5)).unwrap();
+    assert_eq!(m, expected);
+    e.action(&mut m, PanelAction::ResetRandomSettings).unwrap();
+    assert_eq!(e.random_settings(), RandomSettings::default());
+}
+
+#[test]
+fn randomize_changes_only_the_selected_pattern_and_undo_swaps_it_back() {
+    let mut e = Editor::new();
+    let mut m = Memory::default();
+    let original = m.clone();
+    // Nothing to undo yet.
+    assert!(
+        !e.action(&mut m, PanelAction::UndoRandomize)
+            .unwrap()
+            .changed
+    );
+    tap(&mut e, &mut m, Button::Number(3));
+    let mut expected = original.clone();
+    expected.bank.patterns[2].randomize(303, &RandomSettings::default());
+    assert!(
+        e.action(&mut m, PanelAction::Randomize(303))
+            .unwrap()
+            .changed
+    );
+    assert_eq!(m, expected);
+    // Undo belongs to pattern 3 only.
+    tap(&mut e, &mut m, Button::Number(4));
+    assert!(
+        !e.action(&mut m, PanelAction::UndoRandomize)
+            .unwrap()
+            .changed
+    );
+    assert_eq!(m, expected);
+    tap(&mut e, &mut m, Button::Number(3));
+    assert!(
+        e.action(&mut m, PanelAction::UndoRandomize)
+            .unwrap()
+            .changed
+    );
+    assert_eq!(m, original);
+    assert!(
+        e.action(&mut m, PanelAction::UndoRandomize)
+            .unwrap()
+            .changed
+    );
+    assert_eq!(m, expected);
+    // Track modes ignore both actions.
+    for track_mode in [Mode::TrackWrite, Mode::TrackPlay] {
+        mode(&mut e, &mut m, track_mode);
+        for action in [PanelAction::Randomize(1), PanelAction::UndoRandomize] {
+            assert!(!e.action(&mut m, action).unwrap().changed);
+        }
+        assert_eq!(m, expected);
+    }
+}
+
+#[test]
+fn randomize_while_running_keeps_the_transport_and_sounds_at_once() {
+    let mut e = Editor::new();
+    let mut m = Memory::default();
+    m.bank.patterns[0].time = [Time::Rest; 16];
+    let mut s = Sequencer::default();
+    s.prepare(48000.0).unwrap();
+    s.clock.set_source(ClockSource::Internal);
+    s.clock.set_tempo(120.0);
+    start(&mut e, &mut m, &mut s);
+    // One silent bar at 120 BPM is 96000 samples; stop a quarter of the way in.
+    assert!((0..24000).all(|_| !e.tick(&mut s, &m).gate));
+    let out = e.action(&mut m, PanelAction::Randomize(7)).unwrap();
+    assert_eq!(out.transport, TransportCommand::None);
+    assert!(e.running());
+    let triggers = (0..96000).filter(|_| e.tick(&mut s, &m).trigger).count();
+    assert!((1..=16).contains(&triggers), "{triggers}");
+}

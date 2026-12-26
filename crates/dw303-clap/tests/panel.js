@@ -63,5 +63,24 @@ assert.deepStrictEqual(actions().map(a=>a.slice(1,3)),[['key-d','press'],['clear
 key('keydown','KeyA',{metaKey:true});key('keydown','Space',{target:{classList:{contains:c=>c==='hit'}}});assert.equal(actions().length,0);
 key('keydown','Space');key('keyup','Space');key('keydown','Period');key('keyup','Period');key('keydown','Comma');key('keyup','Comma');key('keydown','Enter');key('keydown','Backspace');
 assert.deepStrictEqual(actions().filter(a=>a[0]==='button').map(a=>a[1]),['run-stop','run-stop','tap','tap','key-back','key-back']);
+// Pattern tools: seeded randomize, undo, their shortcuts, and no use in the track modes.
+const seeded=m=>m.type==='panel'&&m.action==='randomize'&&Number.isInteger(m.value)&&m.value>=0&&m.value<65536;
+nodes.get('randomize').emit('click');key('keydown','KeyR');key('keydown','KeyR',{repeat:true});key('keydown','KeyR',{metaKey:true});
+{const sent=messages.splice(0);assert.equal(sent.length,2);assert(sent.every(seeded));}
+nodes.get('undo-randomize').emit('click');key('keydown','KeyR',{shiftKey:true});
+assert.deepStrictEqual(messages.splice(0).map(m=>JSON.parse(JSON.stringify(m))),[{action:'undo-randomize',type:'panel'},{action:'undo-randomize',type:'panel'}]);
+for(const mode of [0,1,2,3]){evaluate(`window.ravetUpdate({selection:{mode:${mode},editMode:0,group:0,track:0,section:"A",pattern:1,step:1}})`);for(const id of ['randomize','undo-randomize'])assert.equal(nodes.get(id).disabled,mode<2);}
+// Randomize settings: toggle, snapshot, one message per finished change, no snap-back while dragging.
+const settings=nodes.get('random-settings'),density=nodes.get('random-density'),plain=()=>messages.splice(0).map(m=>JSON.parse(JSON.stringify(m)));
+settings.hidden=true;nodes.get('random-open').emit('click');assert.equal(settings.hidden,false);assert.equal(nodes.get('random-open').attrs['aria-expanded'],'true');
+evaluate('window.ravetUpdate({random:{scale:4,key:9,density:78,root:45,accents:28,slides:22,octaves:40,ties:15}})');
+assert.equal(nodes.get('random-scale').value,'4');assert.equal(nodes.get('random-key').value,'9');assert.equal(density.value,'78');assert.equal(nodes.get('random-density-value').textContent,'78%');
+{const label=nodes.get('random-density-value');let writes=0,text=label.textContent;Object.defineProperty(label,'textContent',{configurable:true,get:()=>text,set:v=>{text=v;writes++;}});
+evaluate('window.ravetUpdate({random:{density:78}})');assert.equal(writes,0);evaluate('window.ravetUpdate({random:{density:79}})');assert.equal(writes,1);}
+density.value='30';density.emit('input');evaluate('window.ravetUpdate({random:{density:78}})');assert.equal(density.value,'30');assert.equal(nodes.get('random-density-value').textContent,'30%');assert.equal(messages.length,0);
+density.emit('change');assert.deepStrictEqual(plain(),[{action:'random-setting',key:'density',value:30,type:'panel'}]);
+evaluate('window.ravetUpdate({random:{density:55}})');assert.equal(density.value,'55');
+nodes.get('random-reset').emit('click');assert.deepStrictEqual(plain(),[{action:'random-reset',type:'panel'}]);
+key('keydown','Escape');assert.equal(settings.hidden,true);nodes.get('random-open').emit('click');nodes.get('random-close').emit('click');assert.equal(settings.hidden,true);
 evaluate('selection=null');
-console.log('Panel wiring checks passed: edges, artwork bindings, sections, secondary keys, selectors, LEDs/status.');
+console.log('Panel wiring checks passed: edges, pattern tools, artwork bindings, sections, secondary keys, selectors, LEDs/status.');

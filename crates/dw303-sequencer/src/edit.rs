@@ -1,7 +1,7 @@
 //! Fixed-storage front-panel editor. Button edges, including releases, are required.
 use crate::{
-    ClockSource, Memory, Octave, Pattern, PatternRef, Section, Sequencer, Step, StepEvent, Time,
-    Track, TrackEntry, VoiceCommand,
+    ClockSource, Memory, Octave, Pattern, PatternRef, RandomSetting, RandomSettings, Section,
+    Sequencer, Step, StepEvent, Time, Track, TrackEntry, VoiceCommand,
 };
 
 /// Four detents of the original MODE switch.
@@ -118,6 +118,16 @@ pub enum PanelAction {
     Press(Button),
     /// Physical up edge.
     Release(Button),
+    /// Fill the selected pattern from a seed ([`Pattern::randomize`]). DW-303
+    /// extension, accepted while running; ignored in the track modes.
+    Randomize(u16),
+    /// Swap the last randomized pattern with its previous contents, so a second
+    /// undo is a redo. Ignored unless that pattern is selected.
+    UndoRandomize,
+    /// Change one generator setting for later `Randomize` actions, in any mode.
+    RandomSetting(RandomSetting, u8),
+    /// Restore the default generator settings.
+    ResetRandomSettings,
 }
 /// Invalid selector or key input; memory remains unchanged.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -244,6 +254,9 @@ pub struct Editor {
     track_start: u8,
     /// PATT.GROUP position in pattern modes; applies at the next pattern-key press.
     group_knob: u8,
+    /// Last randomized pattern and the contents [`PanelAction::UndoRandomize`] restores.
+    undo: Option<(PatternRef, Pattern)>,
+    random: RandomSettings,
 }
 impl Default for Editor {
     fn default() -> Self {
@@ -291,6 +304,8 @@ impl Editor {
             bar_number: 0,
             track_start: 0,
             group_knob: 0,
+            undo: None,
+            random: RandomSettings::default(),
         }
     }
     /// MODE switch position.
@@ -304,6 +319,14 @@ impl Editor {
     /// Selected memories and edit cursors.
     pub fn selection(&self) -> Selection {
         self.selection
+    }
+    /// Settings used by [`PanelAction::Randomize`].
+    pub fn random_settings(&self) -> RandomSettings {
+        self.random
+    }
+    /// Carry generator settings over to a new editor.
+    pub fn set_random_settings(&mut self, settings: RandomSettings) {
+        self.random = settings;
     }
     /// Front-panel transport latch.
     pub fn running(&self) -> bool {
@@ -326,6 +349,17 @@ impl Editor {
     }
     fn pattern_index(&self) -> usize {
         self.selection.pattern.index().unwrap_or(0)
+    }
+    fn in_pattern_mode(&self) -> bool {
+        matches!(self.mode, Mode::PatternPlay | Mode::PatternWrite)
+    }
+    /// Return the write cursors to the first step after replacing a whole pattern.
+    fn rewind_cursors(&mut self) {
+        self.pitch_cursor = 0;
+        self.time_cursor = 0;
+        self.selection.step = 0;
+        self.recalled = None;
+        self.displayed = None;
     }
     fn select_chain(&mut self) {
         let mut first = self.selection.pattern.pattern;
@@ -479,6 +513,32 @@ impl Editor {
                 }
                 self.held |= 1u64 << n;
                 self.press(memory, b, &mut out);
+            }
+            PanelAction::Randomize(seed) => {
+                if self.in_pattern_mode() {
+                    let pattern = &mut memory.bank.patterns[self.pattern_index()];
+                    self.undo = Some((self.selection.pattern, *pattern));
+                    pattern.randomize(seed, &self.random);
+                    self.rewind_cursors();
+                    out.changed = true;
+                }
+            }
+            PanelAction::RandomSetting(setting, value) => {
+                if !self.random.set(setting, value) {
+                    return Err(EditError::InvalidAction);
+                }
+            }
+            PanelAction::ResetRandomSettings => self.random = RandomSettings::default(),
+            PanelAction::UndoRandomize => {
+                let index = self.pattern_index();
+                if self.in_pattern_mode()
+                    && let Some((selected, previous)) = &mut self.undo
+                    && *selected == self.selection.pattern
+                {
+                    core::mem::swap(&mut memory.bank.patterns[index], previous);
+                    self.rewind_cursors();
+                    out.changed = true;
+                }
             }
         }
         Ok(out)

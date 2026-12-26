@@ -5,9 +5,11 @@ mod clock;
 pub mod edit;
 mod model;
 mod playback;
+mod random;
 pub use clock::*;
 pub use model::*;
 pub use playback::*;
+pub use random::*;
 
 /// Preparation error shared with the circuit stages.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

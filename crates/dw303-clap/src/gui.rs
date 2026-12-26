@@ -65,7 +65,7 @@ fn parse_edit(
     }
     Ok((kind, ravet_foundation::ParameterId(id), value))
 }
-use dw303_engine::link::{Button, Display, Led, Mode, PanelAction, Section};
+use dw303_engine::link::{Button, Display, Led, Mode, PanelAction, RandomSetting, Section};
 /// Validate every field before sending a physical edge to the audio editor.
 /// VERIFY: seven selector detents share groups as tracks 1/2, 3/4, 5/6, 7;
 /// original pattern-mode switch wiring still needs comparison.
@@ -79,7 +79,27 @@ fn parse_panel(text: &str) -> Result<Option<PanelAction>, &'static str> {
     }
     let object = value.as_object().ok_or("Invalid panel message")?;
     let action = value["action"].as_str().ok_or("Invalid panel action")?;
-    if matches!(action, "mode" | "pattern-group" | "section") {
+    if matches!(action, "undo-randomize" | "random-reset") {
+        if object.len() != 2 {
+            return Err("Invalid randomize fields");
+        }
+        return Ok(Some(if action == "random-reset" {
+            PanelAction::ResetRandomSettings
+        } else {
+            PanelAction::UndoRandomize
+        }));
+    }
+    if action == "random-setting" {
+        let setting = value["key"].as_str().and_then(RandomSetting::from_name);
+        let n = value["value"].as_u64().and_then(|n| u8::try_from(n).ok());
+        return match (setting, n) {
+            (Some(setting), Some(n)) if object.len() == 4 && n <= setting.maximum() => {
+                Ok(Some(PanelAction::RandomSetting(setting, n)))
+            }
+            _ => Err("Invalid randomize setting"),
+        };
+    }
+    if matches!(action, "mode" | "pattern-group" | "section" | "randomize") {
         if object.len() != 3 || !object.contains_key("value") {
             return Err("Invalid selector fields");
         }
@@ -92,6 +112,7 @@ fn parse_panel(text: &str) -> Result<Option<PanelAction>, &'static str> {
                 3 => Mode::PatternWrite,
                 _ => return Err("Invalid mode"),
             }),
+            "randomize" => PanelAction::Randomize(u16::try_from(n).map_err(|_| "Invalid seed")?),
             "pattern-group" if n < 7 => PanelAction::Track(n as u8),
             "section" if n < 2 => {
                 PanelAction::Section(if n == 0 { Section::A } else { Section::B })
@@ -313,7 +334,7 @@ impl Callbacks for Dw303Callbacks<'_> {
             self.display = display;
         }
         let d = self.display;
-        Some(json!({"params":values,"leds":panel_lamps(d),"selection":{"mode":d.mode,"group":d.group,"track":d.track,"section":if d.section_b {"B"}else{"A"},"pattern":d.pattern+1,"step":d.step+1,"editMode":d.edit_mode},"error":self.error,"pending":self.shared.edits.pending()}).to_string())
+        Some(json!({"params":values,"leds":panel_lamps(d),"selection":{"mode":d.mode,"group":d.group,"track":d.track,"section":if d.section_b {"B"}else{"A"},"pattern":d.pattern+1,"step":d.step+1,"editMode":d.edit_mode},"random":RandomSetting::ALL.map(|s|(s.name(),d.random.get(s))).into_iter().collect::<std::collections::BTreeMap<_,_>>(),"error":self.error,"pending":self.shared.edits.pending()}).to_string())
     }
 }
 impl Drop for Dw303Callbacks<'_> {
@@ -576,6 +597,15 @@ mod tests {
             r#"{"type":"panel","action":"pitch","key":[]}"#,
             r#"{"type":"panel","action":"pitch","value":1e100}"#,
             r#"{"type":"panel","action":"mode","extra":0}"#,
+            r#"{"type":"panel","action":"randomize"}"#,
+            r#"{"type":"panel","action":"randomize","value":65536}"#,
+            r#"{"type":"panel","action":"randomize","value":-1}"#,
+            r#"{"type":"panel","action":"undo-randomize","value":0}"#,
+            r#"{"type":"panel","action":"random-reset","value":0}"#,
+            r#"{"type":"panel","action":"random-setting","key":"density"}"#,
+            r#"{"type":"panel","action":"random-setting","key":"density","value":101}"#,
+            r#"{"type":"panel","action":"random-setting","key":"scale","value":8}"#,
+            r#"{"type":"panel","action":"random-setting","key":"tempo","value":1}"#,
         ] {
             assert!(parse_panel(text).is_err());
         }
@@ -586,6 +616,22 @@ mod tests {
         assert_eq!(
             parse_panel(r#"{"type":"panel","action":"mode","value":3}"#),
             Ok(Some(PanelAction::Mode(Mode::PatternWrite)))
+        );
+        assert_eq!(
+            parse_panel(r#"{"type":"panel","action":"randomize","value":65535}"#),
+            Ok(Some(PanelAction::Randomize(65535)))
+        );
+        assert_eq!(
+            parse_panel(r#"{"type":"panel","action":"undo-randomize"}"#),
+            Ok(Some(PanelAction::UndoRandomize))
+        );
+        assert_eq!(
+            parse_panel(r#"{"type":"panel","action":"random-reset"}"#),
+            Ok(Some(PanelAction::ResetRandomSettings))
+        );
+        assert_eq!(
+            parse_panel(r#"{"type":"panel","action":"random-setting","key":"key","value":9}"#),
+            Ok(Some(PanelAction::RandomSetting(RandomSetting::Key, 9)))
         );
     }
     #[test]

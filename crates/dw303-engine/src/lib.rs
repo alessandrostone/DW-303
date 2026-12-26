@@ -80,8 +80,11 @@ impl Dw303Engine {
     /// Construct with a shared front-panel exchange.
     pub fn with_link(link: Arc<PanelLink>) -> Self {
         let memory = link.memory();
+        let mut editor = Editor::new();
+        editor.set_random_settings(link.random_settings());
         Self {
             memory,
+            editor,
             link: Some(link),
             ..Self::new()
         }
@@ -209,7 +212,9 @@ impl Dw303Engine {
                 self.preview_active = false;
                 self.preview_head = 0;
                 self.preview_count = 0;
+                let random = self.editor.random_settings();
                 self.editor = Editor::new();
+                self.editor.set_random_settings(random);
                 self.sequencer.reset();
                 self.voice.reset();
                 self.dirty = true;
@@ -426,6 +431,30 @@ mod tests {
                 .take(engine.preview_count)
                 .any(|p| p.gate && p.trigger && p.note == 14)
         );
+    }
+    #[test]
+    fn random_settings_outlive_restore_and_reactivation() {
+        use link::RandomSetting;
+        let link = Arc::new(PanelLink::new());
+        let config =
+            || ProcessConfig::new(48000.0, 64, 128, AudioLayout::STEREO_INSTRUMENT).unwrap();
+        let mut engine = Dw303Engine::with_link(link.clone());
+        engine.prepare(config()).unwrap();
+        link.push(PanelAction::RandomSetting(RandomSetting::Density, 35))
+            .unwrap();
+        render(&mut engine);
+        let shown = || link.display().unwrap().random.get(RandomSetting::Density);
+        assert_eq!(shown(), 35);
+        link.load_memory(factory_memory());
+        render(&mut engine);
+        assert_eq!(shown(), 35);
+        let mut engine = Dw303Engine::with_link(link.clone());
+        engine.prepare(config()).unwrap();
+        render(&mut engine);
+        assert_eq!(shown(), 35);
+        link.push(PanelAction::ResetRandomSettings).unwrap();
+        render(&mut engine);
+        assert_eq!(link.random_settings(), link::RandomSettings::default());
     }
     #[test]
     fn write_four_steps_then_play_reaches_voice() {
