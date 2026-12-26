@@ -77,14 +77,18 @@ now reach the audio-thread sequencer editor:
 {"type":"panel","action":"undo-randomize"}
 {"type":"panel","action":"random-setting","key":"density","value":60}
 {"type":"panel","action":"random-reset"}
+{"type":"panel","action":"shorten"}
+{"type":"panel","action":"lengthen"}
 ```
 
 Button objects require exactly four fields; selector and `randomize` objects
-exactly three; `random-setting` four; `undo-randomize` and `random-reset` two. The
+exactly three; `random-setting` four; `undo-randomize`, `random-reset`,
+`shorten` and `lengthen` two. The
 `randomize` value is a seed, 0..65535. Its Randomize (R) and Undo (Shift+R)
 buttons sit below the artwork and are disabled in the track modes. Settings…
 opens the generator settings, which snapshots report under `random`; a slider
-posts once, when released. See [sequencer.md](sequencer.md) for their ranges.
+posts once, when released. Length − and + change the selected pattern by one
+step per click; snapshots report the result as `selection.length`. See [sequencer.md](sequencer.md) for their ranges.
 Unknown keys/edges/actions, missing or extra fields, fractional/negative/out of
 range values, and messages over 4096 bytes reject before queueing. MODE accepts
 0..3, PATT.GROUP 0..6, section 0..1. MODE labels are Track Write, Track Play,

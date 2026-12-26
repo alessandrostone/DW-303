@@ -401,7 +401,7 @@ impl Host {
                 .map(|(d, v)| (d.id.0.to_string(), v.into()))
                 .collect(),
         );
-        object([("params",params),("leds",Value::Object(protocol::panel_lamps(d))),("selection",object([("mode",d.mode.into()),("group",d.group.into()),("track",d.track.into()),("section",if d.section_b{"B"}else{"A"}.into()),("pattern",(d.pattern+1).into()),("step",(d.step+1).into()),("editMode",d.edit_mode.into())])),("random",object(dw303_engine::link::RandomSetting::ALL.map(|s|(s.name(),d.random.get(s).into())))),("error",self.error.clone().map(Value::from).unwrap_or(Value::Null)),("pending",self.shared.pending().into()),("running",self.stream.is_some().into()),("status",shown_status.into()),("io",object([("audio",true.into()),("input",false.into()),("midi",true.into()),("outputs",Value::Array(self.outputs.clone())),("inputs",Value::Array(Vec::new())),("midis",Value::Array(self.midis.clone())),("note","Stop audio to change settings. Notes play when RUN is stopped; SYNC 2 follows MIDI clock.".into())]))])
+        object([("params",params),("leds",Value::Object(protocol::panel_lamps(d))),("selection",object([("mode",d.mode.into()),("group",d.group.into()),("track",d.track.into()),("section",if d.section_b{"B"}else{"A"}.into()),("pattern",(d.pattern+1).into()),("step",(d.step+1).into()),("length",d.length.into()),("editMode",d.edit_mode.into())])),("random",object(dw303_engine::link::RandomSetting::ALL.map(|s|(s.name(),d.random.get(s).into())))),("error",self.error.clone().map(Value::from).unwrap_or(Value::Null)),("pending",self.shared.pending().into()),("running",self.stream.is_some().into()),("status",shown_status.into()),("io",object([("audio",true.into()),("input",false.into()),("midi",true.into()),("outputs",Value::Array(self.outputs.clone())),("inputs",Value::Array(Vec::new())),("midis",Value::Array(self.midis.clone())),("note","Stop audio to change settings. Notes play when RUN is stopped; SYNC 2 follows MIDI clock.".into())]))])
     }
 }
 /// Last working Audio/MIDI settings (the exact Start message), beside state.bin.
@@ -592,6 +592,32 @@ mod tests {
         ] {
             assert!(h.handle(text).is_err());
         }
+    }
+    #[test]
+    fn length_reaches_memory_and_the_snapshot() {
+        let mut h = Host::new(true).unwrap();
+        h.render_idle();
+        let before = h.shared.link.memory();
+        let length = before.bank.patterns[0].length;
+        let shown = |h: &mut Host| h.snapshot()["selection"]["length"].as_u64();
+        assert_eq!(shown(&mut h), Some(u64::from(length)));
+        for _ in 0..2 {
+            h.handle(r#"{"type":"panel","action":"shorten"}"#).unwrap();
+        }
+        h.render_idle();
+        assert_eq!(shown(&mut h), Some(u64::from(length - 2)));
+        let mut expected = before.clone();
+        expected.bank.patterns[0].length = length - 2;
+        assert_eq!(h.shared.link.memory(), expected);
+        for _ in 0..2 {
+            h.handle(r#"{"type":"panel","action":"lengthen"}"#).unwrap();
+        }
+        h.render_idle();
+        assert_eq!(h.shared.link.memory(), before);
+        assert!(
+            h.handle(r#"{"type":"panel","action":"shorten","value":1}"#)
+                .is_err()
+        );
     }
     #[test]
     fn panel_protocol_and_parameter_gestures() {

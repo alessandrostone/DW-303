@@ -70,6 +70,11 @@ nodes.get('randomize').emit('click');key('keydown','KeyR');key('keydown','KeyR',
 nodes.get('undo-randomize').emit('click');key('keydown','KeyR',{shiftKey:true});
 assert.deepStrictEqual(messages.splice(0).map(m=>JSON.parse(JSON.stringify(m))),[{action:'undo-randomize',type:'panel'},{action:'undo-randomize',type:'panel'}]);
 for(const mode of [0,1,2,3]){evaluate(`window.ravetUpdate({selection:{mode:${mode},editMode:0,group:0,track:0,section:"A",pattern:1,step:1}})`);for(const id of ['randomize','undo-randomize'])assert.equal(nodes.get(id).disabled,mode<2);}
+// Length: relative clicks, snapshot readout, limits, no use in the track modes, no equal rewrites.
+{const at=(mode,length)=>evaluate(`window.ravetUpdate({selection:{mode:${mode},editMode:0,group:0,track:0,section:"A",pattern:1,step:1,length:${length}}})`),off=()=>['shorten','lengthen'].map(id=>nodes.get(id).disabled),label=nodes.get('pattern-length');
+at(2,12);assert.equal(label.textContent,'12');assert.deepStrictEqual(off(),[false,false]);at(3,1);assert.deepStrictEqual(off(),[true,false]);at(3,16);assert.deepStrictEqual(off(),[false,true]);at(1,12);assert.deepStrictEqual(off(),[true,true]);
+let writes=0,text=label.textContent;Object.defineProperty(label,'textContent',{configurable:true,get:()=>text,set:v=>{text=v;writes++;}});at(2,12);assert.equal(writes,0);at(2,11);assert.equal(writes,1);
+nodes.get('shorten').emit('click');nodes.get('shorten').emit('click');nodes.get('lengthen').emit('click');assert.deepStrictEqual(messages.splice(0).map(m=>[m.type,m.action,Object.keys(m).length]),[['panel','shorten',2],['panel','shorten',2],['panel','lengthen',2]]);}
 // Randomize settings: toggle, snapshot, one message per finished change, no snap-back while dragging.
 const settings=nodes.get('random-settings'),density=nodes.get('random-density'),plain=()=>messages.splice(0).map(m=>JSON.parse(JSON.stringify(m)));
 settings.hidden=true;nodes.get('random-open').emit('click');assert.equal(settings.hidden,false);assert.equal(nodes.get('random-open').attrs['aria-expanded'],'true');

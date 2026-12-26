@@ -215,7 +215,7 @@ impl Callbacks for EditorCallbacks {
             self.display = display;
         }
         let d = self.display;
-        Some(json!({"params":values,"leds":panel_lamps(d),"selection":{"mode":d.mode,"group":d.group,"track":d.track,"section":if d.section_b {"B"}else{"A"},"pattern":d.pattern+1,"step":d.step+1,"editMode":d.edit_mode},"random":RandomSetting::ALL.map(|s|(s.name(),d.random.get(s))).into_iter().collect::<std::collections::BTreeMap<_,_>>(),"error":self.error,"pending":false}).to_string())
+        Some(json!({"params":values,"leds":panel_lamps(d),"selection":{"mode":d.mode,"group":d.group,"track":d.track,"section":if d.section_b {"B"}else{"A"},"pattern":d.pattern+1,"step":d.step+1,"length":d.length,"editMode":d.edit_mode},"random":RandomSetting::ALL.map(|s|(s.name(),d.random.get(s))).into_iter().collect::<std::collections::BTreeMap<_,_>>(),"error":self.error,"pending":false}).to_string())
     }
 }
 
@@ -276,15 +276,19 @@ fn parse_panel(text: &str) -> Result<Option<PanelAction>, &'static str> {
     }
     let object = value.as_object().ok_or("Invalid panel message")?;
     let action = value["action"].as_str().ok_or("Invalid panel action")?;
-    if matches!(action, "undo-randomize" | "random-reset") {
-        if object.len() != 2 {
-            return Err("Invalid randomize fields");
-        }
-        return Ok(Some(if action == "random-reset" {
-            PanelAction::ResetRandomSettings
+    let plain = match action {
+        "undo-randomize" => Some(PanelAction::UndoRandomize),
+        "random-reset" => Some(PanelAction::ResetRandomSettings),
+        "lengthen" => Some(PanelAction::Lengthen),
+        "shorten" => Some(PanelAction::Shorten),
+        _ => None,
+    };
+    if plain.is_some() {
+        return if object.len() == 2 {
+            Ok(plain)
         } else {
-            PanelAction::UndoRandomize
-        }));
+            Err("Invalid pattern tool fields")
+        };
     }
     if action == "random-setting" {
         let setting = value["key"].as_str().and_then(RandomSetting::from_name);
@@ -444,6 +448,7 @@ mod tests {
             r#"{"type":"panel","action":"randomize","value":-1}"#,
             r#"{"type":"panel","action":"undo-randomize","value":0}"#,
             r#"{"type":"panel","action":"random-reset","value":0}"#,
+            r#"{"type":"panel","action":"lengthen","value":1}"#,
             r#"{"type":"panel","action":"random-setting","key":"density"}"#,
             r#"{"type":"panel","action":"random-setting","key":"density","value":101}"#,
             r#"{"type":"panel","action":"random-setting","key":"scale","value":8}"#,
@@ -470,6 +475,14 @@ mod tests {
         assert_eq!(
             parse_panel(r#"{"type":"panel","action":"random-reset"}"#),
             Ok(Some(PanelAction::ResetRandomSettings))
+        );
+        assert_eq!(
+            parse_panel(r#"{"type":"panel","action":"lengthen"}"#),
+            Ok(Some(PanelAction::Lengthen))
+        );
+        assert_eq!(
+            parse_panel(r#"{"type":"panel","action":"shorten"}"#),
+            Ok(Some(PanelAction::Shorten))
         );
         assert_eq!(
             parse_panel(r#"{"type":"panel","action":"random-setting","key":"key","value":9}"#),

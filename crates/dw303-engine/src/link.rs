@@ -31,6 +31,8 @@ pub struct Display {
     pub track: u8,
     /// Editor cursor, zero based.
     pub step: u8,
+    /// Selected pattern's step count, 1..16.
+    pub length: u8,
     /// Transport state.
     pub running: bool,
     /// Randomize settings.
@@ -65,7 +67,9 @@ impl PanelLink {
             producer: AtomicBool::new(false),
             sequence: AtomicU32::new(0),
             leds: encode_leds(Editor::new().leds(&crate::factory_memory())).map(AtomicU64::new),
-            status: AtomicU64::new(2),
+            status: AtomicU64::new(
+                2 | u64::from(crate::factory_memory().bank.patterns[0].length) << 49,
+            ),
             random: AtomicU64::new(random_word(RandomSettings::default())),
             memory: Mutex::new(crate::factory_memory()),
             pending: Mutex::new(None),
@@ -149,6 +153,9 @@ impl PanelLink {
         } else {
             s.step
         };
+        let length = memory.bank.patterns[s.pattern.index().unwrap_or(0)]
+            .length
+            .clamp(1, 16);
         let status = (match editor.edit_mode() {
             dw303_sequencer::edit::EditMode::Normal => 0u64,
             dw303_sequencer::edit::EditMode::Pitch => 1,
@@ -160,7 +167,8 @@ impl PanelLink {
             | (s.pattern.pattern as u64) << 24
             | (s.track as u64) << 32
             | (step as u64) << 40
-            | u64::from(running) << 48;
+            | u64::from(running) << 48
+            | u64::from(length) << 49;
         self.sequence.fetch_add(1, Ordering::SeqCst);
         for (slot, word) in self.leds.iter().zip(encode_leds(lamps)) {
             slot.store(word, Ordering::SeqCst);
@@ -196,6 +204,7 @@ impl PanelLink {
                     track: (s >> 32) as u8,
                     step: (s >> 40) as u8,
                     running: (s >> 48) & 1 != 0,
+                    length: (s >> 49) as u8 & 31,
                     random,
                 });
             }
@@ -278,6 +287,8 @@ fn encode_action(a: PanelAction) -> u32 {
             8 << 16 | (setting as u32) << 8 | u32::from(value)
         }
         PanelAction::ResetRandomSettings => 9 << 16,
+        PanelAction::Lengthen => 10 << 16,
+        PanelAction::Shorten => 11 << 16,
     }
 }
 fn decode_action(w: u32) -> Option<PanelAction> {
@@ -299,6 +310,8 @@ fn decode_action(w: u32) -> Option<PanelAction> {
         7 => PanelAction::UndoRandomize,
         8 => PanelAction::RandomSetting(*RandomSetting::ALL.get((n >> 8) as usize)?, n as u8),
         9 => PanelAction::ResetRandomSettings,
+        10 => PanelAction::Lengthen,
+        11 => PanelAction::Shorten,
         _ => return None,
     })
 }
@@ -381,6 +394,8 @@ mod tests {
             PanelAction::Randomize(0),
             PanelAction::Randomize(u16::MAX),
             PanelAction::UndoRandomize,
+            PanelAction::Lengthen,
+            PanelAction::Shorten,
         ] {
             assert_eq!(decode_action(encode_action(action)), Some(action));
         }

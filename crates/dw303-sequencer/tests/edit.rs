@@ -892,3 +892,155 @@ fn randomize_while_running_keeps_the_transport_and_sounds_at_once() {
     let triggers = (0..96000).filter(|_| e.tick(&mut s, &m).trigger).count();
     assert!((1..=16).contains(&triggers), "{triggers}");
 }
+
+fn running_120(memory: &mut Memory) -> (Editor, Sequencer) {
+    let mut e = Editor::new();
+    let mut s = Sequencer::default();
+    s.prepare(48000.0).unwrap();
+    s.clock.set_source(ClockSource::Internal);
+    s.clock.set_tempo(120.0);
+    start(&mut e, memory, &mut s);
+    (e, s)
+}
+/// Sixteen notes with a different pitch on each of the first thirteen steps.
+fn rising() -> Pattern {
+    let mut p = Pattern::default();
+    for (i, step) in p.steps.iter_mut().enumerate() {
+        step.pitch = (i % 13) as u8;
+    }
+    p
+}
+
+#[test]
+fn length_steps_keep_entries_and_stop_at_the_limits() {
+    let mut e = Editor::new();
+    let mut m = Memory::default();
+    m.bank.patterns[0] = rising();
+    let original = m.clone();
+    for expected in (1..16).rev() {
+        assert!(e.action(&mut m, PanelAction::Shorten).unwrap().changed);
+        assert_eq!(m.bank.patterns[0].length, expected);
+    }
+    assert!(!e.action(&mut m, PanelAction::Shorten).unwrap().changed);
+    for _ in 0..20 {
+        e.action(&mut m, PanelAction::Lengthen).unwrap();
+    }
+    assert_eq!(m, original, "hidden steps return");
+    m.bank.patterns[0].triplet = true;
+    m.bank.patterns[0].length = 14;
+    assert!(e.action(&mut m, PanelAction::Lengthen).unwrap().changed);
+    assert!(!e.action(&mut m, PanelAction::Lengthen).unwrap().changed);
+    assert_eq!(m.bank.patterns[0].length, 15);
+    // Undo restores the notes, not an older length.
+    e.action(&mut m, PanelAction::Randomize(9)).unwrap();
+    e.action(&mut m, PanelAction::Shorten).unwrap();
+    e.action(&mut m, PanelAction::UndoRandomize).unwrap();
+    assert_eq!(m.bank.patterns[0].length, 14);
+    assert_eq!(m.bank.patterns[0].steps, original.bank.patterns[0].steps);
+    for track_mode in [Mode::TrackWrite, Mode::TrackPlay] {
+        mode(&mut e, &mut m, track_mode);
+        for action in [PanelAction::Lengthen, PanelAction::Shorten] {
+            assert!(!e.action(&mut m, action).unwrap().changed);
+        }
+    }
+}
+
+#[test]
+fn shortening_moves_a_write_cursor_that_no_longer_fits() {
+    let mut e = Editor::new();
+    let mut m = Memory::default();
+    mode(&mut e, &mut m, Mode::PatternWrite);
+    tap(&mut e, &mut m, Button::PitchMode);
+    for _ in 0..4 {
+        tap(&mut e, &mut m, Button::Pitch(5));
+    }
+    assert_eq!(e.selection().step, 4);
+    for _ in 0..12 {
+        e.action(&mut m, PanelAction::Shorten).unwrap();
+    }
+    assert_eq!((m.bank.patterns[0].length, e.selection().step), (4, 4));
+    e.action(&mut m, PanelAction::Shorten).unwrap();
+    assert_eq!(e.selection().step, 0);
+}
+
+#[test]
+fn shortening_while_running_finishes_the_step_and_stays_on_the_grid() {
+    // A sixteenth at 120 BPM is 6000 samples. Cut at step 11 (index 10), mid-step.
+    let run = |cut_to: u8, chained: bool| {
+        let mut m = Memory::default();
+        m.bank.patterns[0] = rising();
+        m.bank.patterns[1] = rising();
+        m.bank.patterns[1].steps[0].octave = Octave::Up;
+        let mut e = Editor::new();
+        if chained {
+            press(&mut e, &mut m, Button::Number(2));
+            press(&mut e, &mut m, Button::Number(1));
+            release(&mut e, &mut m, Button::Number(1));
+            release(&mut e, &mut m, Button::Number(2));
+            assert_eq!((e.chain().first.pattern, e.chain().last), (0, 1));
+        }
+        let mut s = Sequencer::default();
+        s.prepare(48000.0).unwrap();
+        s.clock.set_source(ClockSource::Internal);
+        s.clock.set_tempo(120.0);
+        start(&mut e, &mut m, &mut s);
+        let mut hits = Vec::new();
+        let mut held = 0;
+        for n in 0..96000 {
+            if n == 62000 {
+                while m.bank.patterns[0].length > cut_to {
+                    e.action(&mut m, PanelAction::Shorten).unwrap();
+                }
+            }
+            let c = e.tick(&mut s, &m);
+            if c.trigger {
+                hits.push((n, c.note));
+            }
+            if (62000..66000).contains(&n) {
+                held = c.note;
+                assert_eq!(held, 12 + 10, "the sounding note does not change");
+            }
+        }
+        assert_eq!(held, 22);
+        hits
+    };
+    let grid = |hits: &[(i32, u8)]| {
+        assert_eq!(hits.len(), 16, "{hits:?}");
+        for (i, (n, _)) in hits.iter().enumerate() {
+            assert!((n - i as i32 * 6000).abs() <= 1, "{hits:?}");
+        }
+    };
+    let notes = |hits: &[(i32, u8)]| hits[10..].iter().map(|h| h.1 - 12).collect::<Vec<_>>();
+    let hits = run(4, false);
+    grid(&hits);
+    assert_eq!(notes(&hits), [10, 0, 1, 2, 3, 0]);
+    let hits = run(11, false);
+    grid(&hits);
+    assert_eq!(notes(&hits), [10, 0, 1, 2, 3, 4]);
+    // A chain moves on to its next pattern without skipping it.
+    let hits = run(1, true);
+    grid(&hits);
+    assert_eq!(notes(&hits), [10, 12, 1, 2, 3, 4]);
+}
+
+#[test]
+fn undoing_a_cut_before_the_step_ends_changes_nothing() {
+    let mut plain = Memory::default();
+    plain.bank.patterns[0] = rising();
+    let mut edited = plain.clone();
+    let (mut a, mut sa) = running_120(&mut plain);
+    let (mut b, mut sb) = running_120(&mut edited);
+    for n in 0..200_000 {
+        if n == 92000 {
+            for action in [PanelAction::Shorten, PanelAction::Shorten] {
+                b.action(&mut edited, action).unwrap();
+            }
+        }
+        if n == 93000 {
+            for action in [PanelAction::Lengthen, PanelAction::Lengthen] {
+                b.action(&mut edited, action).unwrap();
+            }
+        }
+        assert_eq!(a.tick(&mut sa, &plain), b.tick(&mut sb, &edited), "{n}");
+    }
+}
