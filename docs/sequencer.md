@@ -286,6 +286,37 @@ evidence before implementation. Pitch recording remains step-only. Hardware's
 reported 48 random power-up pitches are also absent: the model has sixteen
 deterministic pitch slots and factory content, with no memory-format change.
 
+### Randomize (DW-303 extension)
+
+The original has no such function. `PanelAction::Randomize(seed)` fills the
+selected pattern through `Pattern::randomize`; the same 16-bit seed always gives
+the same entries for the same settings, and the panel picks a new seed per click.
+All sixteen pitch and time entries are replaced; length and triplet setting stay.
+Step 1 is always a note and a tie never follows a rest.
+
+| Setting | Range | Default | Meaning |
+|---|---|---|---|
+| `scale` | 0-7 | 0 | minor pentatonic, blues, natural minor, harmonic minor, phrygian, phrygian dominant, major, chromatic |
+| `key` | 0-11 | 0 | root note, C to B |
+| `density` | 0-100 % | 78 | steps that sound; repeated rests are made rarer |
+| `ties` | 0-100 % | 15 | sounding steps that hold the previous note |
+| `accents`, `slides` | 0-100 % | 28, 22 | notes with that flag |
+| `octaves` | 0-100 % | 40 | notes moved an octave, up or down equally |
+| `root` | 0-100 % | 45 | notes on the root; the others are drawn evenly from the scale |
+
+`PanelAction::RandomSetting` changes one setting for later randomizing and
+`ResetRandomSettings` restores the defaults. The settings survive closing the
+editor, a state restore and an engine restart, but are **not** saved: state v2
+has no field for them.
+
+It works in Pattern Play and Pattern Write, also while running (the change is
+heard at once), and is ignored in the track modes. While a pattern is queued, the
+selected pattern is the queued one, not the one sounding.
+
+`PanelAction::UndoRandomize` swaps the last randomized pattern with its previous
+contents, so a second undo is a redo and later manual edits are not lost. There is
+one level, it applies only while that pattern is selected, and it is not saved.
+
 ### Panel LED output
 
 `leds(&memory)` provides C..C', selector lamps, A/B, Normal/Pitch/Time, RUN,
@@ -354,7 +385,7 @@ artefacts, full decimal measure/step-count LED encoding and hardware-calibrated
 lamp timing are not implemented. BAR addressing is limited to the model's 64
 measures. Semantic secondary-key inputs are preferable until panel legend mapping
 is verified. Memory edits and editor transients require host-side coherent
-publication; undo/redo and persistent front-panel selection remain host concerns.
+publication; general undo/redo (beyond Randomize) and persistent front-panel selection remain host concerns.
 
 
 ### Session-1 fitting round 2: MIDI versus analog release

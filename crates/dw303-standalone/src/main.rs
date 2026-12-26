@@ -401,7 +401,7 @@ impl Host {
                 .map(|(d, v)| (d.id.0.to_string(), v.into()))
                 .collect(),
         );
-        object([("params",params),("leds",Value::Object(protocol::panel_lamps(d))),("selection",object([("mode",d.mode.into()),("group",d.group.into()),("track",d.track.into()),("section",if d.section_b{"B"}else{"A"}.into()),("pattern",(d.pattern+1).into()),("step",(d.step+1).into()),("editMode",d.edit_mode.into())])),("error",self.error.clone().map(Value::from).unwrap_or(Value::Null)),("pending",self.shared.pending().into()),("running",self.stream.is_some().into()),("status",shown_status.into()),("io",object([("audio",true.into()),("input",false.into()),("midi",true.into()),("outputs",Value::Array(self.outputs.clone())),("inputs",Value::Array(Vec::new())),("midis",Value::Array(self.midis.clone())),("note","Stop audio to change settings. Notes play when RUN is stopped; SYNC 2 follows MIDI clock.".into())]))])
+        object([("params",params),("leds",Value::Object(protocol::panel_lamps(d))),("selection",object([("mode",d.mode.into()),("group",d.group.into()),("track",d.track.into()),("section",if d.section_b{"B"}else{"A"}.into()),("pattern",(d.pattern+1).into()),("step",(d.step+1).into()),("editMode",d.edit_mode.into())])),("random",object(dw303_engine::link::RandomSetting::ALL.map(|s|(s.name(),d.random.get(s).into())))),("error",self.error.clone().map(Value::from).unwrap_or(Value::Null)),("pending",self.shared.pending().into()),("running",self.stream.is_some().into()),("status",shown_status.into()),("io",object([("audio",true.into()),("input",false.into()),("midi",true.into()),("outputs",Value::Array(self.outputs.clone())),("inputs",Value::Array(Vec::new())),("midis",Value::Array(self.midis.clone())),("note","Stop audio to change settings. Notes play when RUN is stopped; SYNC 2 follows MIDI clock.".into())]))])
     }
 }
 /// Last working Audio/MIDI settings (the exact Start message), beside state.bin.
@@ -563,6 +563,35 @@ mod tests {
         }
         assert!(h.shared.link.display().unwrap().running);
         assert_eq!(h.shared.link.memory(), after);
+    }
+    #[test]
+    fn randomize_and_undo_reach_memory() {
+        let mut h = Host::new(true).unwrap();
+        h.render_idle();
+        let before = h.shared.link.memory();
+        h.handle(r#"{"type":"panel","action":"random-setting","key":"density","value":40}"#)
+            .unwrap();
+        h.handle(r#"{"type":"panel","action":"randomize","value":303}"#)
+            .unwrap();
+        h.render_idle();
+        assert_eq!(h.snapshot()["random"]["density"].as_u64(), Some(40));
+        let mut settings = dw303_sequencer::RandomSettings::default();
+        assert!(settings.set(dw303_sequencer::RandomSetting::Density, 40));
+        let mut expected = before.clone();
+        expected.bank.patterns[0].randomize(303, &settings);
+        assert_ne!(expected, before);
+        assert_eq!(h.shared.link.memory(), expected);
+        h.handle(r#"{"type":"panel","action":"undo-randomize"}"#)
+            .unwrap();
+        h.render_idle();
+        assert_eq!(h.shared.link.memory(), before);
+        for text in [
+            r#"{"type":"panel","action":"randomize","value":65536}"#,
+            r#"{"type":"panel","action":"undo-randomize","value":0}"#,
+            r#"{"type":"panel","action":"random-setting","key":"density","value":101}"#,
+        ] {
+            assert!(h.handle(text).is_err());
+        }
     }
     #[test]
     fn panel_protocol_and_parameter_gestures() {
