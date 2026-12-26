@@ -14,8 +14,8 @@ const hits=[...html.matchAll(/<button id="([^"]+)" class="hit"/g)].map(m=>nodes.
 const lamps=[...nodes.values()].filter(n=>n.id.startsWith('led-'));
 class Knob {constructor(node,number,spec,post){this.node=node;this.current=spec.value;this.spec=spec;this.post=post;}paint(v){this.current=v;}update(v){this.paint(v);}commit(v){this.post({type:'edit',value:v});this.paint(v);}change(v){this.post({type:'value',value:v});this.paint(v);}}
 class Simple {constructor(){}update(){}}
-const windowListeners={};
-const context=vm.createContext({document:{getElementById:id=>nodes.get(id),querySelectorAll:q=>q==='.hit'?hits:lamps},innerWidth:1227,innerHeight:589,addEventListener(k,f){(windowListeners[k]??=[]).push(f);},setInterval(){},setTimeout:f=>f(),performance:{now:()=>0},RavetControls:{Knob,Toggle:Simple,Choice:Simple},webkit:{messageHandlers:{ravet:{postMessage:m=>messages.push(m)}}}});
+const windowListeners={},frames=[],clock={now:0};
+const context=vm.createContext({document:{getElementById:id=>nodes.get(id),querySelectorAll:q=>q==='.hit'?hits:lamps},innerWidth:1227,innerHeight:589,addEventListener(k,f){(windowListeners[k]??=[]).push(f);},setInterval(){},setTimeout:f=>f(),requestAnimationFrame:f=>frames.push(f),performance:{now:()=>clock.now},RavetControls:{Knob,Toggle:Simple,Choice:Simple},webkit:{messageHandlers:{ravet:{postMessage:m=>messages.push(m)}}}});
 context.window=context;
 vm.runInContext(html.slice(html.lastIndexOf('<script>')+8,html.lastIndexOf('</script>')),context);
 function evaluate(code){return vm.runInContext(code,context);}
@@ -75,6 +75,14 @@ for(const mode of [0,1,2,3]){evaluate(`window.ravetUpdate({selection:{mode:${mod
 at(2,12);assert.equal(label.textContent,'12');assert.deepStrictEqual(off(),[false,false]);at(3,1);assert.deepStrictEqual(off(),[true,false]);at(3,16);assert.deepStrictEqual(off(),[false,true]);at(1,12);assert.deepStrictEqual(off(),[true,true]);
 let writes=0,text=label.textContent;Object.defineProperty(label,'textContent',{configurable:true,get:()=>text,set:v=>{text=v;writes++;}});at(2,12);assert.equal(writes,0);at(2,11);assert.equal(writes,1);
 nodes.get('shorten').emit('click');nodes.get('shorten').emit('click');nodes.get('lengthen').emit('click');assert.deepStrictEqual(messages.splice(0).map(m=>[m.type,m.action,Object.keys(m).length]),[['panel','shorten',2],['panel','shorten',2],['panel','lengthen',2]]);}
+// LFOs: knobs post like the others; each lamp follows its own phase and amount, and stops with the snapshots.
+{const glow=n=>Number(nodes.get('lfo-glow-'+n).style.opacity),frame=t=>{clock.now=t;for(const f of frames.splice(0))f(t);},near=(a,b)=>assert(Math.abs(a-b)<0.02,`${a} ~ ${b}`);
+for(const id of [14,16,18,20]){evaluate(`controls.get(${id}).commit(0.25)`);assert.deepStrictEqual(messages.splice(0).map(m=>[m.type,m.value]),[['edit',0.25]]);}
+const send=(params,lfo)=>evaluate(`window.ravetUpdate({params:${JSON.stringify(params)},lfo:${JSON.stringify(lfo)}})`);
+send({13:0.5,14:1,15:0,16:1},[null,null,null,null]);assert.equal(frames.length,0);assert.equal(nodes.get('param-13').attrs['aria-valuetext'],'1.00 Hz');assert.equal(nodes.get('param-15').attrs['aria-valuetext'],'0.05 Hz');
+send({},[0,0.25,null,null]);assert.equal(frames.length,1);frame(0);near(glow(0),0.5);near(glow(1),1);frame(250);near(glow(0),1);near(glow(1),0.975);assert.equal(glow(2),0);assert.equal(glow(3),0);
+send({14:0.25,20:1},[0.25,null,null,0.75]);assert.equal(frames.length,1);frame(250);near(glow(0),0.5);assert.equal(glow(1),0);near(glow(3),0);frame(500);near(glow(0),0.25);
+frame(700);for(const n of [0,1,2,3])assert.equal(glow(n),0);assert.equal(frames.length,0);}
 // Randomize settings: toggle, snapshot, one message per finished change, no snap-back while dragging.
 const settings=nodes.get('random-settings'),density=nodes.get('random-density'),plain=()=>messages.splice(0).map(m=>JSON.parse(JSON.stringify(m)));
 settings.hidden=true;nodes.get('random-open').emit('click');assert.equal(settings.hidden,false);assert.equal(nodes.get('random-open').attrs['aria-expanded'],'true');

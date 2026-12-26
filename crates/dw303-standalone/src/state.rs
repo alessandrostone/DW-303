@@ -1,44 +1,10 @@
-//! CLAP v2-compatible state and durable atomic replacement, outside audio.
+//! The shared state in a file, with durable atomic replacement, outside audio.
 use crate::Result;
-use dw303_engine::{link::Memory, params};
-use ravet_foundation::ParameterState;
+use dw303_engine::{link::Memory, params, state};
 use std::{
     io::Write,
     path::{Path, PathBuf},
 };
-const PRODUCT: [u8; 8] = *b"DJWDW303";
-const PARAM_BYTES: usize = 16 + params::COUNT * 8;
-pub(crate) const STATE_BYTES: usize = PARAM_BYTES + 4 + Memory::ENCODED_SIZE;
-pub(crate) fn encode(values: [f32; params::COUNT], memory: &Memory) -> Result<Vec<u8>> {
-    let mut bytes = vec![0; STATE_BYTES];
-    params::schema()?
-        .state(values)?
-        .encode(PRODUCT, 2, &mut bytes[..PARAM_BYTES])?;
-    bytes[PARAM_BYTES..PARAM_BYTES + 4]
-        .copy_from_slice(&(Memory::ENCODED_SIZE as u32).to_le_bytes());
-    memory
-        .encode(&mut bytes[PARAM_BYTES + 4..])
-        .map_err(|_| "Invalid memory")?;
-    Ok(bytes)
-}
-pub(crate) fn decode(bytes: &[u8]) -> Result<([f32; params::COUNT], Memory)> {
-    let schema = params::schema()?;
-    if bytes.len() == PARAM_BYTES {
-        return Ok((
-            *ParameterState::decode(schema, PRODUCT, 1, bytes)?.values(),
-            dw303_engine::factory_memory(),
-        ));
-    }
-    if bytes.len() != STATE_BYTES
-        || bytes[PARAM_BYTES..PARAM_BYTES + 4] != (Memory::ENCODED_SIZE as u32).to_le_bytes()
-    {
-        return Err("Invalid DW-303 state length".into());
-    }
-    Ok((
-        *ParameterState::decode(schema, PRODUCT, 2, &bytes[..PARAM_BYTES])?.values(),
-        Memory::decode(&bytes[PARAM_BYTES + 4..]).map_err(|_| "Invalid DW-303 memory")?,
-    ))
-}
 /// Per-user state file: Application Support on macOS, `%APPDATA%` on Windows
 /// and `$XDG_CONFIG_HOME` (or `~/.config`) elsewhere.
 pub(crate) fn path() -> Result<PathBuf> {
@@ -64,12 +30,12 @@ pub(crate) fn read(path: &Path) -> Result<([f32; params::COUNT], Memory)> {
     use std::io::Read;
     let mut bytes = Vec::new();
     std::fs::File::open(path)?
-        .take((STATE_BYTES + 1) as u64)
+        .take(state::MAXIMUM_BYTES as u64)
         .read_to_end(&mut bytes)?;
-    decode(&bytes)
+    state::decode(&bytes).ok_or_else(|| "Invalid DW-303 state".into())
 }
 pub(crate) fn write(path: &Path, values: [f32; params::COUNT], memory: &Memory) -> Result<()> {
-    let bytes = encode(values, memory)?;
+    let bytes = state::encode(values, memory).ok_or("Invalid DW-303 state")?;
     let parent = path.parent().ok_or("Missing state directory")?;
     std::fs::create_dir_all(parent)?;
     let temporary = parent.join(format!(".state-{}.tmp", std::process::id()));
@@ -96,25 +62,9 @@ pub(crate) fn write(path: &Path, values: [f32; params::COUNT], memory: &Memory) 
 mod tests {
     use super::*;
     #[test]
-    fn codec_and_atomic_replacement() {
+    fn atomic_replacement() {
         let values = *params::schema().unwrap().defaults().values();
         let mut memory = dw303_engine::factory_memory();
-        let bytes = encode(values, &memory).unwrap();
-        assert_eq!(decode(&bytes).unwrap(), (values, memory.clone()));
-        for length in [0, PARAM_BYTES - 1, STATE_BYTES - 1] {
-            assert!(decode(&bytes[..length]).is_err())
-        }
-        let mut bad = bytes.clone();
-        bad[PARAM_BYTES] = 0;
-        assert!(decode(&bad).is_err());
-        let mut v1 = vec![0; PARAM_BYTES];
-        params::schema()
-            .unwrap()
-            .state(values)
-            .unwrap()
-            .encode(PRODUCT, 1, &mut v1)
-            .unwrap();
-        assert_eq!(decode(&v1).unwrap().1, dw303_engine::factory_memory());
         let dir = std::env::temp_dir().join(format!("dw303-state-test-{}", std::process::id()));
         let path = dir.join("state.bin");
         write(&path, values, &memory).unwrap();

@@ -18,7 +18,16 @@ pub const SYNC_MODE: ParameterId = ParameterId(10);
 pub const QUALITY: ParameterId = ParameterId(11);
 pub const RUN: ParameterId = ParameterId(12);
 
-pub const COUNT: usize = 12;
+/// DW-303 extension: Rate and Amount of the triangle LFOs on the Cut Off Freq,
+/// Resonance, Env Mod and Decay knobs, in that order.
+pub const LFOS: [(ParameterId, ParameterId); 4] = [
+    (ParameterId(13), ParameterId(14)),
+    (ParameterId(15), ParameterId(16)),
+    (ParameterId(17), ParameterId(18)),
+    (ParameterId(19), ParameterId(20)),
+];
+
+pub const COUNT: usize = 20;
 
 /// Knobs are panel rotation fractions (0 = fully counter-clockwise); the
 /// circuit crates apply the pot tapers themselves.
@@ -92,7 +101,34 @@ pub static DESCRIPTORS: [ParameterDescriptor<'static>; COUNT] = [
         default: 0.0,
         automatable: true,
     },
+    knob(LFOS[0].0, "Cut Off LFO Rate", 0.5),
+    knob(LFOS[0].1, "Cut Off LFO Amount", 0.0),
+    knob(LFOS[1].0, "Resonance LFO Rate", 0.5),
+    knob(LFOS[1].1, "Resonance LFO Amount", 0.0),
+    knob(LFOS[2].0, "Env Mod LFO Rate", 0.5),
+    knob(LFOS[2].1, "Env Mod LFO Amount", 0.0),
+    knob(LFOS[3].0, "Decay LFO Rate", 0.5),
+    knob(LFOS[3].1, "Decay LFO Amount", 0.0),
 ];
+
+/// Whether a parameter is an LFO Rate, which displays in Hz.
+pub fn is_lfo_rate(id: ParameterId) -> bool {
+    LFOS.iter().any(|(rate, _)| *rate == id)
+}
+
+/// Slowest LFO rate; the Rate knobs are exponential from here to 400 times faster.
+const LFO_SLOWEST: f64 = 0.05;
+const LFO_SPAN: f64 = 400.0;
+
+/// LFO frequency for a Rate rotation: 0.05 Hz, 1 Hz at centre, 20 Hz.
+pub fn lfo_hertz(rotation: f64) -> f64 {
+    LFO_SLOWEST * LFO_SPAN.powf(rotation)
+}
+/// Rate rotation for a frequency, limited to the knob's travel.
+pub fn lfo_rotation(hertz: f64) -> Option<f64> {
+    (hertz.is_finite() && hertz > 0.0)
+        .then(|| ((hertz / LFO_SLOWEST).ln() / LFO_SPAN.ln()).clamp(0.0, 1.0))
+}
 
 pub fn schema() -> Result<ParameterSchema<'static, COUNT>, ParameterError> {
     ParameterSchema::new(&DESCRIPTORS)

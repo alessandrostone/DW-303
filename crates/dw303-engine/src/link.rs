@@ -37,6 +37,8 @@ pub struct Display {
     pub running: bool,
     /// Randomize settings.
     pub random: RandomSettings,
+    /// Each LFO's cycle position in 1/65536ths, while it is audible.
+    pub lfos: [Option<u16>; 4],
 }
 /// Shared panel, display and complete memory exchange.
 pub struct PanelLink {
@@ -48,6 +50,8 @@ pub struct PanelLink {
     leds: [AtomicU64; 2],
     status: AtomicU64,
     random: AtomicU64,
+    /// Zero while an LFO is off, otherwise bit 16 and the phase.
+    lfos: [AtomicU32; 4],
     memory: Mutex<Memory>,
     pending: Mutex<Option<Memory>>,
     generation: AtomicU32,
@@ -71,6 +75,7 @@ impl PanelLink {
                 2 | u64::from(crate::factory_memory().bank.patterns[0].length) << 49,
             ),
             random: AtomicU64::new(random_word(RandomSettings::default())),
+            lfos: Default::default(),
             memory: Mutex::new(crate::factory_memory()),
             pending: Mutex::new(None),
             generation: AtomicU32::new(0),
@@ -178,6 +183,14 @@ impl PanelLink {
             .store(random_word(editor.random_settings()), Ordering::SeqCst);
         self.sequence.fetch_add(1, Ordering::SeqCst);
     }
+    /// Audio publisher: LFO cycle positions 0..1, or `None` while one is off.
+    /// Words of their own, since nothing else has to agree with them.
+    pub fn publish_lfos(&self, phases: [Option<f64>; 4]) {
+        for (slot, phase) in self.lfos.iter().zip(phases) {
+            let word = phase.map_or(0, |p| 1 << 16 | u32::from((p * 65536.0) as u16));
+            slot.store(word, Ordering::Relaxed);
+        }
+    }
     /// Last published Randomize settings; they outlive the engine and the editor
     /// view, but are not part of the saved state.
     pub fn random_settings(&self) -> RandomSettings {
@@ -193,6 +206,10 @@ impl PanelLink {
             let words = self.leds.each_ref().map(|s| s.load(Ordering::SeqCst));
             let s = self.status.load(Ordering::SeqCst);
             let random = self.random_settings();
+            let lfos = self.lfos.each_ref().map(|slot| {
+                let word = slot.load(Ordering::Relaxed);
+                (word != 0).then_some(word as u16)
+            });
             if before == self.sequence.load(Ordering::SeqCst) {
                 return Some(Display {
                     leds: decode_leds(words),
@@ -206,6 +223,7 @@ impl PanelLink {
                     running: (s >> 48) & 1 != 0,
                     length: (s >> 49) as u8 & 31,
                     random,
+                    lfos,
                 });
             }
         }

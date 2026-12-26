@@ -3,14 +3,17 @@
 //!
 //! Pattern memory and the original panel editor live on the audio thread.
 pub mod factory;
+mod lfo;
 pub mod link;
 pub mod params;
+pub mod state;
+use lfo::Lfo;
 use link::{Button, Editor, Memory, PanelAction, PanelLink};
 use std::sync::Arc;
 
 use dw303_sequencer::{ClockSource, Octave, Pattern, Sequencer, Step, Time, VoiceCommand};
 use dw303_vcf::Quality;
-use dw303_voice::{Knobs, Voice, VoiceInput};
+use dw303_voice::{KnobOffsets, Knobs, Voice, VoiceInput};
 use ravet_foundation::{
     EventData, ParameterState, PrepareError, ProcessBlock, ProcessConfig, ProcessError,
     ProcessStatus, Processor, Tail,
@@ -25,6 +28,8 @@ pub struct Dw303Engine {
     params: ParameterState<'static, { params::COUNT }>,
     sequencer: Sequencer,
     voice: Voice,
+    /// In [`params::LFOS`] order.
+    lfos: [Lfo; 4],
     memory: Memory,
     editor: Editor,
     link: Option<Arc<PanelLink>>,
@@ -63,6 +68,7 @@ impl Dw303Engine {
             params: params::schema().expect("valid schema").defaults(),
             sequencer: Sequencer::default(),
             voice: Voice::new(),
+            lfos: Default::default(),
             memory: factory_memory(),
             editor: Editor::new(),
             link: None,
@@ -151,6 +157,9 @@ impl Dw303Engine {
             volume: v(params::VOLUME),
             square: v(params::WAVEFORM) >= 0.5,
         });
+        for (lfo, (rate, amount)) in self.lfos.iter_mut().zip(params::LFOS) {
+            lfo.set(params::lfo_hertz(v(rate)), v(amount));
+        }
         self.voice.set_quality(if v(params::QUALITY) >= 0.5 {
             Quality::Full
         } else {
@@ -269,7 +278,9 @@ impl Processor for Dw303Engine {
             .prepare(rate)
             .map_err(|_| PrepareError::InvalidSampleRate)?;
 
+        self.lfos.iter_mut().for_each(|lfo| lfo.prepare(rate));
         self.update_controls();
+        self.lfos.iter_mut().for_each(Lfo::reset);
         self.voice.reset();
         self.config = Some(config);
         Ok(())
@@ -306,6 +317,13 @@ impl Processor for Dw303Engine {
                 self.preview_count -= 1;
             }
             self.last_command = command;
+            let [cutoff, resonance, env_mod, decay] = self.lfos.each_mut().map(Lfo::tick);
+            self.voice.set_offsets(KnobOffsets {
+                cutoff,
+                resonance,
+                env_mod,
+                decay,
+            });
             let sample = (self
                 .voice
                 .tick(self.voice_input(command, sequencing || preview))
@@ -324,6 +342,7 @@ impl Processor for Dw303Engine {
         let _ = self.params.set(params::RUN, f32::from(running));
         if let Some(link) = &self.link {
             link.publish_display(&self.editor, &self.memory, running);
+            link.publish_lfos(self.lfos.each_ref().map(Lfo::phase));
         }
         ProcessStatus::Continue
     }
@@ -336,6 +355,7 @@ impl Processor for Dw303Engine {
         self.voice.reset();
 
         self.update_controls();
+        self.lfos.iter_mut().for_each(Lfo::reset);
     }
 
     fn deactivate(&mut self) {
@@ -394,7 +414,7 @@ pub fn factory_memory() -> Memory {
 mod tests {
     use super::*;
     use link::Mode;
-    use ravet_foundation::{AudioBuffer, AudioLayout, Event, Transport};
+    use ravet_foundation::{AudioBuffer, AudioLayout, Event, ParameterId, Transport};
     fn tap(link: &PanelLink, button: Button) {
         link.push(PanelAction::Press(button)).unwrap();
         link.push(PanelAction::Release(button)).unwrap();
@@ -407,6 +427,67 @@ mod tests {
         let mut block = ProcessBlock::new(audio, &[], Transport::default());
         assert_eq!(engine.process(&mut block), ProcessStatus::Continue);
         assert!(left.iter().chain(&right).all(|s| s.is_finite()));
+    }
+    #[test]
+    fn lfos_move_their_knobs_within_the_travel_and_show_their_phase() {
+        let render = |settings: &[(ParameterId, f32)]| {
+            let link = Arc::new(PanelLink::new());
+            let mut engine = Dw303Engine::with_link(link.clone());
+            engine
+                .prepare(
+                    ProcessConfig::new(48000.0, 256, 16, AudioLayout::MONO_INSTRUMENT).unwrap(),
+                )
+                .unwrap();
+            for &(id, value) in settings {
+                engine.apply(EventData::ParameterValue { id, value });
+            }
+            engine.apply(EventData::NoteOn {
+                channel: 0,
+                key: 36,
+                velocity: 0.5,
+            });
+            let mut samples = Vec::new();
+            for _ in 0..100 {
+                let mut buffer = [0f32; 256];
+                let mut outputs = [&mut buffer[..]];
+                let audio = AudioBuffer::separate(&[], &mut outputs, 256).unwrap();
+                let mut block = ProcessBlock::new(audio, &[], Transport::default());
+                assert_eq!(engine.process(&mut block), ProcessStatus::Continue);
+                samples.extend(buffer);
+            }
+            assert!(samples.iter().all(|s| s.is_finite()));
+            (samples, link.display().unwrap().lfos)
+        };
+        let (plain, phase) = render(&[]);
+        assert_eq!(phase, [None; 4]);
+        let (off, phase) = render(&params::LFOS.map(|(rate, _)| (rate, 1.0)));
+        assert!(off == plain, "zero amount is bit-identical");
+        assert_eq!(phase, [None; 4]);
+        let mut results = vec![plain];
+        for (i, (_, amount)) in params::LFOS.into_iter().enumerate() {
+            let (moved, phases) = render(&[(amount, 0.5)]);
+            assert!(!results.contains(&moved), "LFO {i} has its own effect");
+            results.push(moved);
+            for (n, phase) in phases.into_iter().enumerate() {
+                assert_eq!(phase.is_some(), n == i);
+            }
+            // 25600 samples of a 1 Hz cycle.
+            let phase = f64::from(phases[i].unwrap()) / 65536.0;
+            assert!((phase - 25600.0 / 48000.0).abs() < 1e-3, "{phase}");
+        }
+        // The extremes stay stable with every LFO at full rate and amount.
+        for knob in [0.0, 1.0] {
+            let mut settings = vec![
+                (params::CUTOFF, knob),
+                (params::RESONANCE, knob),
+                (params::ENV_MOD, knob),
+                (params::DECAY, knob),
+            ];
+            for (rate, amount) in params::LFOS {
+                settings.extend([(rate, 1.0), (amount, 1.0)]);
+            }
+            render(&settings);
+        }
     }
     #[test]
     fn reactivation_keeps_published_memory_and_preview_edges_trigger() {

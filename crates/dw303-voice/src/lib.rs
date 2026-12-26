@@ -119,6 +119,31 @@ impl Default for Knobs {
     }
 }
 
+/// Rotation fractions added to the smoothed knobs. The sum stays within the
+/// travel; a zero or non-finite offset leaves its knob untouched.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct KnobOffsets {
+    pub cutoff: f64,
+    pub resonance: f64,
+    pub env_mod: f64,
+    pub decay: f64,
+}
+
+impl KnobOffsets {
+    fn apply(self, mut knobs: Knobs) -> Knobs {
+        let add = |knob: &mut f64, offset: f64| {
+            if offset != 0.0 && offset.is_finite() {
+                *knob = (*knob + offset).clamp(0.0, 1.0);
+            }
+        };
+        add(&mut knobs.cutoff, self.cutoff);
+        add(&mut knobs.resonance, self.resonance);
+        add(&mut knobs.env_mod, self.env_mod);
+        add(&mut knobs.decay, self.decay);
+        knobs
+    }
+}
+
 /// The sequencer's control outputs for the current host sample.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct VoiceInput {
@@ -164,6 +189,7 @@ pub struct Voice {
     knobs: Knobs,
     knob_coefficient: f64,
     knobs_settled: bool,
+    offsets: KnobOffsets,
 }
 
 impl Voice {
@@ -193,6 +219,7 @@ impl Voice {
             knobs: Knobs::default(),
             knob_coefficient: 0.0,
             knobs_settled: true,
+            offsets: KnobOffsets::default(),
         }
     }
 
@@ -256,6 +283,11 @@ impl Voice {
         self.knobs_settled = false;
     }
 
+    /// Move knobs without smoothing, for modulators that are already continuous.
+    pub fn set_offsets(&mut self, offsets: KnobOffsets) {
+        self.offsets = offsets;
+    }
+
     pub fn set_quality(&mut self, quality: Quality) {
         self.vcf.set_quality(quality);
     }
@@ -295,7 +327,7 @@ impl Voice {
     /// One oversampled circuit tick, returning the OUTPUT jack voltage.
     fn tick_circuit(&mut self, input: VoiceInput, trigger: bool) -> f64 {
         self.smooth_knobs();
-        let k = self.knobs;
+        let k = self.offsets.apply(self.knobs);
         let cv = self.pitch.tick(input.note, input.slide);
         let osc = self.vco.tick(cv, k.tuning);
         let waveform = if k.square { osc.square } else { osc.saw };

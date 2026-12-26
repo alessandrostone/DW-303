@@ -20,7 +20,7 @@ Every editor is RAVET's web view (`ravet-webview`) showing `editor/index.html`.
 | AAX | `native/aax.cpp`: Native, MIDI input and transport nodes | manufacturer `Djwh`, product `D303`, native `D3n2` |
 | LV2 | `native/lv2.cpp`: atom MIDI/time input, Cocoa (macOS) or X11 (Linux) UI via instance-access | `https://djwaudio.co/plugins/dw-303` |
 
-Every format has stereo output, MIDI note input, the twelve parameters with
+Every format has stereo output, MIDI note input, the twenty parameters with
 the CLAP parameter IDs, host transport for SYNC = Host, the full panel editor
 and the CLAP state record, so a session's pattern memory moves between
 formats. AU, VST3 and AAX report panel and sequencer changes (for example

@@ -401,7 +401,7 @@ impl Host {
                 .map(|(d, v)| (d.id.0.to_string(), v.into()))
                 .collect(),
         );
-        object([("params",params),("leds",Value::Object(protocol::panel_lamps(d))),("selection",object([("mode",d.mode.into()),("group",d.group.into()),("track",d.track.into()),("section",if d.section_b{"B"}else{"A"}.into()),("pattern",(d.pattern+1).into()),("step",(d.step+1).into()),("length",d.length.into()),("editMode",d.edit_mode.into())])),("random",object(dw303_engine::link::RandomSetting::ALL.map(|s|(s.name(),d.random.get(s).into())))),("error",self.error.clone().map(Value::from).unwrap_or(Value::Null)),("pending",self.shared.pending().into()),("running",self.stream.is_some().into()),("status",shown_status.into()),("io",object([("audio",true.into()),("input",false.into()),("midi",true.into()),("outputs",Value::Array(self.outputs.clone())),("inputs",Value::Array(Vec::new())),("midis",Value::Array(self.midis.clone())),("note","Stop audio to change settings. Notes play when RUN is stopped; SYNC 2 follows MIDI clock.".into())]))])
+        object([("params",params),("leds",Value::Object(protocol::panel_lamps(d))),("selection",object([("mode",d.mode.into()),("group",d.group.into()),("track",d.track.into()),("section",if d.section_b{"B"}else{"A"}.into()),("pattern",(d.pattern+1).into()),("step",(d.step+1).into()),("length",d.length.into()),("editMode",d.edit_mode.into())])),("random",object(dw303_engine::link::RandomSetting::ALL.map(|s|(s.name(),d.random.get(s).into())))),("lfo",Value::Array(d.lfos.iter().map(|l|l.map_or(Value::Null,|p|Value::Number(f64::from(p)/65536.0))).collect())),("error",self.error.clone().map(Value::from).unwrap_or(Value::Null)),("pending",self.shared.pending().into()),("running",self.stream.is_some().into()),("status",shown_status.into()),("io",object([("audio",true.into()),("input",false.into()),("midi",true.into()),("outputs",Value::Array(self.outputs.clone())),("inputs",Value::Array(Vec::new())),("midis",Value::Array(self.midis.clone())),("note","Stop audio to change settings. Notes play when RUN is stopped; SYNC 2 follows MIDI clock.".into())]))])
     }
 }
 /// Last working Audio/MIDI settings (the exact Start message), beside state.bin.
@@ -641,7 +641,7 @@ mod tests {
         );
         assert!(channel_mask(&json::parse("[0,0]").unwrap(), 2).is_err());
         let snapshot = h.snapshot();
-        assert!(snapshot["params"].as_object().unwrap().len() == 12);
+        assert!(snapshot["params"].as_object().unwrap().len() == params::COUNT);
         assert!(snapshot["leds"].as_object().unwrap().contains_key("run"));
     }
 }

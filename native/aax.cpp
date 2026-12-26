@@ -34,7 +34,7 @@ enum Fields {
     instance = AAX_FIELD_INDEX(Algorithm, owner)
 };
 constexpr AAX_CTypeID chunkID = 'D303', engineID = 'D3en';
-constexpr size_t parameterCount = 12;
+constexpr size_t parameterCount = 20;
 constexpr uint32_t maximumMidi = 1024;
 
 static std::string parameterKey(size_t index) {
