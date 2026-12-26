@@ -38,6 +38,10 @@ static NAMES: [&CStr; params::COUNT] = [
     c"Env Mod LFO Amount",
     c"Decay LFO Rate",
     c"Decay LFO Amount",
+    c"Saturator Drive",
+    c"Saturator Mix",
+    c"Distortion Drive",
+    c"Distortion Tone",
 ];
 
 #[unsafe(no_mangle)]

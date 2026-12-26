@@ -44,7 +44,7 @@ static float render(AudioUnit unit, int blocks, double& time) {
 
 int main(int argc, char** argv) {
     @autoreleasepool { try {
-        require(argc == 2, "usage: dw303-au-smoke <DW-303.component>");
+        require(argc == 2, "usage: dw303-au-smoke <STONAE 303.component>");
         [NSApplication sharedApplication];
         const auto path = std::string(argv[1]) + "/Contents/MacOS/" DW303_NAME;
         void* binary = dlopen(path.c_str(), RTLD_LOCAL | RTLD_NOW); require(binary, "load AU binary");

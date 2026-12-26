@@ -17,7 +17,7 @@
 
 using namespace ausdk;
 constexpr AudioUnitPropertyID editorContextProperty = 'D303';
-constexpr size_t parameterCount = 20;
+constexpr size_t parameterCount = 24;
 constexpr UInt32 maximumMidi = 1024;
 static CFStringRef stateKey = CFSTR("dw303State");
 
@@ -210,9 +210,9 @@ private:
 
 // Editor gestures reach the unit only while it is alive.
 struct DW303AUContext { DW303AU* unit; std::weak_ptr<int> life; };
-@interface DW303AUContainer : NSView { @public Dw303Editor* editor; std::unique_ptr<DW303AUContext> context; }
+@interface Stonae303AUContainer : NSView { @public Dw303Editor* editor; std::unique_ptr<DW303AUContext> context; }
 @end
-@implementation DW303AUContainer
+@implementation Stonae303AUContainer
 - (void)dealloc { if (editor) dw303_editor_destroy(editor); }
 - (void)setFrameSize:(NSSize)size {
     uint32_t w = uint32_t(std::max(0.0, size.width)), h = uint32_t(std::max(0.0, size.height));
@@ -221,16 +221,16 @@ struct DW303AUContext { DW303AU* unit; std::weak_ptr<int> life; };
     if (editor) dw303_editor_set_size(editor, w, h);
 }
 @end
-@interface DW303AUViewFactory : NSObject <AUCocoaUIBase>
+@interface Stonae303AUViewFactory : NSObject <AUCocoaUIBase>
 @end
-@implementation DW303AUViewFactory
+@implementation Stonae303AUViewFactory
 - (unsigned)interfaceVersion { return 0; }
 - (NSString*)description { return @DW303_NAME; }
 - (NSView*)uiViewForAudioUnit:(AudioUnit)unit withSize:(NSSize)size {
     (void)size; DW303AU* instance = nullptr; UInt32 bytes = sizeof(instance);
     if (AudioUnitGetProperty(unit, editorContextProperty, kAudioUnitScope_Global, 0, &instance, &bytes) != noErr || !instance) return nil;
     uint32_t w = 0, h = 0; dw303_editor_default_size(&w, &h);
-    auto view = [[DW303AUContainer alloc] initWithFrame:NSMakeRect(0, 0, w, h)];
+    auto view = [[Stonae303AUContainer alloc] initWithFrame:NSMakeRect(0, 0, w, h)];
     view->context.reset(new DW303AUContext{instance, instance->life});
     using Context = DW303AUContext;
     Dw303EditorHost host{view->context.get(),
@@ -248,8 +248,8 @@ OSStatus DW303AU::GetProperty(AudioUnitPropertyID id, AudioUnitScope scope, Audi
         if (id == editorContextProperty) { *static_cast<DW303AU**>(data) = this; return noErr; }
         if (id == kAudioUnitProperty_CocoaUI) {
             auto* info = static_cast<AudioUnitCocoaViewInfo*>(data);
-            info->mCocoaAUViewClass[0] = static_cast<CFStringRef>(CFBridgingRetain(NSStringFromClass(DW303AUViewFactory.class)));
-            info->mCocoaAUViewBundleLocation = static_cast<CFURLRef>(CFBridgingRetain([NSURL fileURLWithPath:[NSBundle bundleForClass:DW303AUViewFactory.class].bundlePath]));
+            info->mCocoaAUViewClass[0] = static_cast<CFStringRef>(CFBridgingRetain(NSStringFromClass(Stonae303AUViewFactory.class)));
+            info->mCocoaAUViewBundleLocation = static_cast<CFURLRef>(CFBridgingRetain([NSURL fileURLWithPath:[NSBundle bundleForClass:Stonae303AUViewFactory.class].bundlePath]));
             return noErr;
         }
         if (id == kAudioUnitProperty_ParameterStringFromValue) {

@@ -24,9 +24,9 @@
 using namespace Steinberg;
 using namespace Steinberg::Vst;
 
-static const FUID componentID(0x6EBA43A8, 0x0B10434D, 0xBB6916BD, 0xD029E63A);
+static const FUID componentID(0xE1F1FE06, 0x6F8646FB, 0xB4115322, 0x94B6C139);
 constexpr uint32 maximumEvents = 1024;
-constexpr size_t parameterCount = 20;
+constexpr size_t parameterCount = 24;
 
 static int32 indexOf(ParamID id) {
     Dw303ParamInfo info;
@@ -324,7 +324,7 @@ tresult DW303View::attached(void* parent, FIDString type) {
 
 bool InitModule() { return true; }
 bool DeinitModule() { return true; }
-BEGIN_FACTORY_DEF(DW303_COMPANY, "https://djwaudio.co", "")
+BEGIN_FACTORY_DEF(DW303_COMPANY, "https://github.com/alessandrostone/DW-303", "")
 DEF_CLASS2(INLINE_UID_FROM_FUID(componentID), PClassInfo::kManyInstances, kVstAudioEffectClass, DW303_NAME,
            0, "Instrument|Synth", DW303_VERSION, kVstVersionString, DW303Vst3::create)
 END_FACTORY

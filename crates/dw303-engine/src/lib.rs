@@ -155,6 +155,10 @@ impl Dw303Engine {
             decay: v(params::DECAY),
             accent: v(params::ACCENT),
             volume: v(params::VOLUME),
+            saturator_drive: v(params::SATURATOR_DRIVE),
+            saturator_mix: v(params::SATURATOR_MIX),
+            distortion_drive: v(params::DISTORTION_DRIVE),
+            distortion_tone: v(params::DISTORTION_TONE),
             square: v(params::WAVEFORM) >= 0.5,
         });
         for (lfo, (rate, amount)) in self.lfos.iter_mut().zip(params::LFOS) {
@@ -428,36 +432,36 @@ mod tests {
         assert_eq!(engine.process(&mut block), ProcessStatus::Continue);
         assert!(left.iter().chain(&right).all(|s| s.is_finite()));
     }
+    /// Half a second of one held note, with the LFO phases at its end.
+    fn render_note(settings: &[(ParameterId, f32)]) -> (Vec<f32>, [Option<u16>; 4]) {
+        let link = Arc::new(PanelLink::new());
+        let mut engine = Dw303Engine::with_link(link.clone());
+        engine
+            .prepare(ProcessConfig::new(48000.0, 256, 16, AudioLayout::MONO_INSTRUMENT).unwrap())
+            .unwrap();
+        for &(id, value) in settings {
+            engine.apply(EventData::ParameterValue { id, value });
+        }
+        engine.apply(EventData::NoteOn {
+            channel: 0,
+            key: 36,
+            velocity: 0.5,
+        });
+        let mut samples = Vec::new();
+        for _ in 0..100 {
+            let mut buffer = [0f32; 256];
+            let mut outputs = [&mut buffer[..]];
+            let audio = AudioBuffer::separate(&[], &mut outputs, 256).unwrap();
+            let mut block = ProcessBlock::new(audio, &[], Transport::default());
+            assert_eq!(engine.process(&mut block), ProcessStatus::Continue);
+            samples.extend(buffer);
+        }
+        assert!(samples.iter().all(|s| s.is_finite()));
+        (samples, link.display().unwrap().lfos)
+    }
     #[test]
     fn lfos_move_their_knobs_within_the_travel_and_show_their_phase() {
-        let render = |settings: &[(ParameterId, f32)]| {
-            let link = Arc::new(PanelLink::new());
-            let mut engine = Dw303Engine::with_link(link.clone());
-            engine
-                .prepare(
-                    ProcessConfig::new(48000.0, 256, 16, AudioLayout::MONO_INSTRUMENT).unwrap(),
-                )
-                .unwrap();
-            for &(id, value) in settings {
-                engine.apply(EventData::ParameterValue { id, value });
-            }
-            engine.apply(EventData::NoteOn {
-                channel: 0,
-                key: 36,
-                velocity: 0.5,
-            });
-            let mut samples = Vec::new();
-            for _ in 0..100 {
-                let mut buffer = [0f32; 256];
-                let mut outputs = [&mut buffer[..]];
-                let audio = AudioBuffer::separate(&[], &mut outputs, 256).unwrap();
-                let mut block = ProcessBlock::new(audio, &[], Transport::default());
-                assert_eq!(engine.process(&mut block), ProcessStatus::Continue);
-                samples.extend(buffer);
-            }
-            assert!(samples.iter().all(|s| s.is_finite()));
-            (samples, link.display().unwrap().lfos)
-        };
+        let render = render_note;
         let (plain, phase) = render(&[]);
         assert_eq!(phase, [None; 4]);
         let (off, phase) = render(&params::LFOS.map(|(rate, _)| (rate, 1.0)));
@@ -488,6 +492,25 @@ mod tests {
             }
             render(&settings);
         }
+    }
+    #[test]
+    fn drives_are_bit_exact_when_off_and_stable_at_the_extremes() {
+        use params::{DISTORTION_DRIVE, DISTORTION_TONE, SATURATOR_DRIVE, SATURATOR_MIX};
+        let (plain, _) = render_note(&[]);
+        let (off, _) = render_note(&[(SATURATOR_MIX, 0.3), (DISTORTION_TONE, 0.9)]);
+        assert!(off == plain, "zero drive is bit-identical");
+        let (saturated, _) = render_note(&[(SATURATOR_DRIVE, 0.6)]);
+        let (distorted, _) = render_note(&[(DISTORTION_DRIVE, 0.6)]);
+        assert!(saturated != plain && distorted != plain && saturated != distorted);
+        let (loudest, _) = render_note(&[
+            (SATURATOR_DRIVE, 1.0),
+            (DISTORTION_DRIVE, 1.0),
+            (DISTORTION_TONE, 1.0),
+            (params::RESONANCE, 1.0),
+            (params::ACCENT, 1.0),
+            (params::VOLUME, 1.0),
+        ]);
+        assert!(loudest.iter().all(|s| s.abs() < 1.0), "no digital clipping");
     }
     #[test]
     fn reactivation_keeps_published_memory_and_preview_edges_trigger() {
