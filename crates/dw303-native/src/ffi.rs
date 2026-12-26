@@ -30,8 +30,14 @@ static NAMES: [&CStr; params::COUNT] = [
     c"Sync",
     c"Quality",
     c"Run",
-    c"LFO Rate",
-    c"LFO Amount",
+    c"Cut Off LFO Rate",
+    c"Cut Off LFO Amount",
+    c"Resonance LFO Rate",
+    c"Resonance LFO Amount",
+    c"Env Mod LFO Rate",
+    c"Env Mod LFO Amount",
+    c"Decay LFO Rate",
+    c"Decay LFO Amount",
 ];
 
 #[unsafe(no_mangle)]

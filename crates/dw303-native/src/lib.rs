@@ -367,7 +367,7 @@ pub fn value_text(index: usize, value: f32) -> Option<String> {
     let mut text = String::new();
     match d.id {
         params::TEMPO => write!(text, "{value:.1} BPM").ok()?,
-        params::LFO_RATE => {
+        id if params::is_lfo_rate(id) => {
             write!(text, "{:.2} Hz", params::lfo_hertz(f64::from(value))).ok()?
         }
         params::RUN => text.push_str(if value < 0.5 { "Stopped" } else { "Running" }),
@@ -402,7 +402,7 @@ pub fn text_value(index: usize, text: &str) -> Option<f32> {
     if let Some(choice) = choice {
         return Some(choice);
     }
-    if d.id == params::LFO_RATE {
+    if params::is_lfo_rate(d.id) {
         let hertz = text.trim_end_matches("Hz").trim().parse().ok()?;
         return params::lfo_rotation(hertz).map(|r| r as f32);
     }

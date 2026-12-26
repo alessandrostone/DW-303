@@ -119,6 +119,31 @@ impl Default for Knobs {
     }
 }
 
+/// Rotation fractions added to the smoothed knobs. The sum stays within the
+/// travel; a zero or non-finite offset leaves its knob untouched.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct KnobOffsets {
+    pub cutoff: f64,
+    pub resonance: f64,
+    pub env_mod: f64,
+    pub decay: f64,
+}
+
+impl KnobOffsets {
+    fn apply(self, mut knobs: Knobs) -> Knobs {
+        let add = |knob: &mut f64, offset: f64| {
+            if offset != 0.0 && offset.is_finite() {
+                *knob = (*knob + offset).clamp(0.0, 1.0);
+            }
+        };
+        add(&mut knobs.cutoff, self.cutoff);
+        add(&mut knobs.resonance, self.resonance);
+        add(&mut knobs.env_mod, self.env_mod);
+        add(&mut knobs.decay, self.decay);
+        knobs
+    }
+}
+
 /// The sequencer's control outputs for the current host sample.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct VoiceInput {
@@ -164,8 +189,7 @@ pub struct Voice {
     knobs: Knobs,
     knob_coefficient: f64,
     knobs_settled: bool,
-    /// Added to the smoothed cutoff rotation; zero leaves it untouched.
-    cutoff_offset: f64,
+    offsets: KnobOffsets,
 }
 
 impl Voice {
@@ -195,7 +219,7 @@ impl Voice {
             knobs: Knobs::default(),
             knob_coefficient: 0.0,
             knobs_settled: true,
-            cutoff_offset: 0.0,
+            offsets: KnobOffsets::default(),
         }
     }
 
@@ -259,10 +283,9 @@ impl Voice {
         self.knobs_settled = false;
     }
 
-    /// Move the cutoff knob by a rotation fraction without smoothing, for a
-    /// modulator that is already continuous. The sum stays within the travel.
-    pub fn set_cutoff_offset(&mut self, offset: f64) {
-        self.cutoff_offset = if offset.is_finite() { offset } else { 0.0 };
+    /// Move knobs without smoothing, for modulators that are already continuous.
+    pub fn set_offsets(&mut self, offsets: KnobOffsets) {
+        self.offsets = offsets;
     }
 
     pub fn set_quality(&mut self, quality: Quality) {
@@ -304,7 +327,7 @@ impl Voice {
     /// One oversampled circuit tick, returning the OUTPUT jack voltage.
     fn tick_circuit(&mut self, input: VoiceInput, trigger: bool) -> f64 {
         self.smooth_knobs();
-        let k = self.knobs;
+        let k = self.offsets.apply(self.knobs);
         let cv = self.pitch.tick(input.note, input.slide);
         let osc = self.vco.tick(cv, k.tuning);
         let waveform = if k.square { osc.square } else { osc.saw };
@@ -312,14 +335,9 @@ impl Voice {
         let meg = self.meg.tick(pulse, input.accent, k.decay);
         let accent_wiper = self.accent.tick(input.accent, meg, k.accent);
         let sweep = self.sweep.tick(accent_wiper, k.resonance);
-        let cutoff = if self.cutoff_offset == 0.0 {
-            k.cutoff
-        } else {
-            (k.cutoff + self.cutoff_offset).clamp(0.0, 1.0)
-        };
         let ladder_current = self
             .filter_control
-            .ladder_current(cutoff, k.env_mod, meg, sweep);
+            .ladder_current(k.cutoff, k.env_mod, meg, sweep);
         self.veg.set_gate(input.gate);
         let veg_current = self.veg.tick(pulse);
         let vcf = self.vcf.tick(waveform, ladder_current, k.resonance);

@@ -1,4 +1,4 @@
-//! Free-running triangle LFO on the cutoff knob. A DW-303 extension: the TB-303
+//! Free-running triangle LFO on one panel knob. A DW-303 extension: the TB-303
 //! has no LFO, so nothing here is a circuit value.
 
 /// Time constant that removes zipper noise from AMOUNT steps.
@@ -33,7 +33,7 @@ impl Lfo {
     pub fn phase(&self) -> Option<f64> {
         (self.depth != 0.0).then_some(self.phase)
     }
-    /// Offset to add to the cutoff knob's rotation for this sample; exactly zero
+    /// Offset to add to the knob's rotation for this sample; exactly zero
     /// when AMOUNT is zero. Full AMOUNT sweeps half the rotation each way.
     pub fn tick(&mut self) -> f64 {
         self.phase += self.step;

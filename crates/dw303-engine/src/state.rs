@@ -144,11 +144,12 @@ mod tests {
         let extra = [900u32.to_le_bytes(), 5f32.to_le_bytes()].concat();
         later.splice(record..record, extra);
         assert_eq!(decode(&later).unwrap(), (values, memory.clone()));
-        // A missing parameter takes its default.
+        // Missing parameters take their defaults: this is what a build with only
+        // the cutoff LFO (parameters 1 to 14) saved.
         let mut fewer = bytes.clone();
-        fewer[12] -= 1;
-        fewer.drain(record - 8..record);
-        values[13] = params::DESCRIPTORS[13].default;
+        fewer[12] = 14;
+        fewer.drain(HEADER + 14 * 8..record);
+        assert_eq!(values[14..], params::DESCRIPTORS.map(|d| d.default)[14..]);
         assert_eq!(decode(&fewer).unwrap(), (values, memory));
     }
     #[test]

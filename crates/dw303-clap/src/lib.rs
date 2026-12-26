@@ -301,7 +301,9 @@ impl PluginMainThreadParams for Dw303Main<'_> {
         }
         match ParameterId(id.get()) {
             params::TEMPO => write!(writer, "{value:.1} BPM"),
-            params::LFO_RATE => write!(writer, "{:.2} Hz", params::lfo_hertz(value)),
+            id if params::is_lfo_rate(id) => {
+                write!(writer, "{:.2} Hz", params::lfo_hertz(value))
+            }
             params::RUN => writer.write_str(if value < 0.5 { "Stopped" } else { "Running" }),
             params::WAVEFORM => writer.write_str(if value < 0.5 { "Saw" } else { "Square" }),
             params::SYNC_MODE => writer.write_str(match value.round() as i32 {
@@ -332,7 +334,7 @@ impl PluginMainThreadParams for Dw303Main<'_> {
         if let Some(choice) = choice {
             return Some(choice);
         }
-        if d.id == params::LFO_RATE {
+        if params::is_lfo_rate(d.id) {
             let hertz = text.trim_end_matches("Hz").trim().parse().ok()?;
             return params::lfo_rotation(hertz);
         }

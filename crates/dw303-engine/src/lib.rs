@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 use dw303_sequencer::{ClockSource, Octave, Pattern, Sequencer, Step, Time, VoiceCommand};
 use dw303_vcf::Quality;
-use dw303_voice::{Knobs, Voice, VoiceInput};
+use dw303_voice::{KnobOffsets, Knobs, Voice, VoiceInput};
 use ravet_foundation::{
     EventData, ParameterState, PrepareError, ProcessBlock, ProcessConfig, ProcessError,
     ProcessStatus, Processor, Tail,
@@ -28,7 +28,8 @@ pub struct Dw303Engine {
     params: ParameterState<'static, { params::COUNT }>,
     sequencer: Sequencer,
     voice: Voice,
-    lfo: Lfo,
+    /// In [`params::LFOS`] order.
+    lfos: [Lfo; 4],
     memory: Memory,
     editor: Editor,
     link: Option<Arc<PanelLink>>,
@@ -67,7 +68,7 @@ impl Dw303Engine {
             params: params::schema().expect("valid schema").defaults(),
             sequencer: Sequencer::default(),
             voice: Voice::new(),
-            lfo: Lfo::default(),
+            lfos: Default::default(),
             memory: factory_memory(),
             editor: Editor::new(),
             link: None,
@@ -156,10 +157,9 @@ impl Dw303Engine {
             volume: v(params::VOLUME),
             square: v(params::WAVEFORM) >= 0.5,
         });
-        self.lfo.set(
-            params::lfo_hertz(v(params::LFO_RATE)),
-            v(params::LFO_AMOUNT),
-        );
+        for (lfo, (rate, amount)) in self.lfos.iter_mut().zip(params::LFOS) {
+            lfo.set(params::lfo_hertz(v(rate)), v(amount));
+        }
         self.voice.set_quality(if v(params::QUALITY) >= 0.5 {
             Quality::Full
         } else {
@@ -278,9 +278,9 @@ impl Processor for Dw303Engine {
             .prepare(rate)
             .map_err(|_| PrepareError::InvalidSampleRate)?;
 
-        self.lfo.prepare(rate);
+        self.lfos.iter_mut().for_each(|lfo| lfo.prepare(rate));
         self.update_controls();
-        self.lfo.reset();
+        self.lfos.iter_mut().for_each(Lfo::reset);
         self.voice.reset();
         self.config = Some(config);
         Ok(())
@@ -317,7 +317,13 @@ impl Processor for Dw303Engine {
                 self.preview_count -= 1;
             }
             self.last_command = command;
-            self.voice.set_cutoff_offset(self.lfo.tick());
+            let [cutoff, resonance, env_mod, decay] = self.lfos.each_mut().map(Lfo::tick);
+            self.voice.set_offsets(KnobOffsets {
+                cutoff,
+                resonance,
+                env_mod,
+                decay,
+            });
             let sample = (self
                 .voice
                 .tick(self.voice_input(command, sequencing || preview))
@@ -336,7 +342,7 @@ impl Processor for Dw303Engine {
         let _ = self.params.set(params::RUN, f32::from(running));
         if let Some(link) = &self.link {
             link.publish_display(&self.editor, &self.memory, running);
-            link.publish_lfo(self.lfo.phase());
+            link.publish_lfos(self.lfos.each_ref().map(Lfo::phase));
         }
         ProcessStatus::Continue
     }
@@ -349,7 +355,7 @@ impl Processor for Dw303Engine {
         self.voice.reset();
 
         self.update_controls();
-        self.lfo.reset();
+        self.lfos.iter_mut().for_each(Lfo::reset);
     }
 
     fn deactivate(&mut self) {
@@ -423,7 +429,7 @@ mod tests {
         assert!(left.iter().chain(&right).all(|s| s.is_finite()));
     }
     #[test]
-    fn lfo_moves_the_cutoff_within_its_travel_and_shows_its_phase() {
+    fn lfos_move_their_knobs_within_the_travel_and_show_their_phase() {
         let render = |settings: &[(ParameterId, f32)]| {
             let link = Arc::new(PanelLink::new());
             let mut engine = Dw303Engine::with_link(link.clone());
@@ -450,30 +456,37 @@ mod tests {
                 samples.extend(buffer);
             }
             assert!(samples.iter().all(|s| s.is_finite()));
-            (samples, link.display().unwrap().lfo)
+            (samples, link.display().unwrap().lfos)
         };
         let (plain, phase) = render(&[]);
-        assert_eq!(phase, None);
-        let (off, phase) = render(&[(params::LFO_RATE, 1.0)]);
-        assert_eq!(
-            (off == plain, phase),
-            (true, None),
-            "zero amount is bit-identical"
-        );
-        let (moved, phase) = render(&[(params::LFO_AMOUNT, 0.5)]);
-        assert_ne!(moved, plain);
-        // 25600 samples of a 1 Hz cycle.
-        let phase = f64::from(phase.unwrap()) / 65536.0;
-        assert!((phase - 25600.0 / 48000.0).abs() < 1e-3, "{phase}");
-        // The extremes stay stable with everything else at its maximum.
-        for cutoff in [0.0, 1.0] {
-            render(&[
-                (params::CUTOFF, cutoff),
-                (params::RESONANCE, 1.0),
-                (params::ENV_MOD, 1.0),
-                (params::LFO_RATE, 1.0),
-                (params::LFO_AMOUNT, 1.0),
-            ]);
+        assert_eq!(phase, [None; 4]);
+        let (off, phase) = render(&params::LFOS.map(|(rate, _)| (rate, 1.0)));
+        assert!(off == plain, "zero amount is bit-identical");
+        assert_eq!(phase, [None; 4]);
+        let mut results = vec![plain];
+        for (i, (_, amount)) in params::LFOS.into_iter().enumerate() {
+            let (moved, phases) = render(&[(amount, 0.5)]);
+            assert!(!results.contains(&moved), "LFO {i} has its own effect");
+            results.push(moved);
+            for (n, phase) in phases.into_iter().enumerate() {
+                assert_eq!(phase.is_some(), n == i);
+            }
+            // 25600 samples of a 1 Hz cycle.
+            let phase = f64::from(phases[i].unwrap()) / 65536.0;
+            assert!((phase - 25600.0 / 48000.0).abs() < 1e-3, "{phase}");
+        }
+        // The extremes stay stable with every LFO at full rate and amount.
+        for knob in [0.0, 1.0] {
+            let mut settings = vec![
+                (params::CUTOFF, knob),
+                (params::RESONANCE, knob),
+                (params::ENV_MOD, knob),
+                (params::DECAY, knob),
+            ];
+            for (rate, amount) in params::LFOS {
+                settings.extend([(rate, 1.0), (amount, 1.0)]);
+            }
+            render(&settings);
         }
     }
     #[test]

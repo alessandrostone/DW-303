@@ -125,19 +125,21 @@ is still needed for PATT.GROUP detents and original LED multiplexing; the
 existing engine TEMPO range remains VERIFY. No new circuit values are claimed.
 
 
-## LFO (DW-303 extension)
+## LFOs (DW-303 extension)
 
-The TB-303 has no LFO. LFO Rate (parameter 13) and LFO Amount (14) drive a
-free-running triangle that is added to the Cut Off Freq knob's rotation, before its
-pot taper. Rate is exponential: 0.05 Hz, 1 Hz at centre, 20 Hz. Full Amount moves
-the cutoff by half the rotation each way, stopping at the ends of the travel. At
-the default Amount of zero the output is identical to a build without the LFO.
-It is not synchronised to tempo or RUN.
+The TB-303 has no LFO. Four free-running triangles are added to the Cut Off Freq,
+Resonance, Env Mod and Decay knobs' rotations, before their pot tapers. Each has a
+Rate and an Amount: parameters 13/14, 15/16, 17/18 and 19/20. Rate is exponential:
+0.05 Hz, 1 Hz at centre, 20 Hz. Full Amount moves the knob by half its rotation
+each way, stopping at the ends of the travel. At the default Amount of zero the
+output is identical to a build without the LFOs. They start together and are not
+synchronised to tempo or RUN.
 
-Snapshots carry the phase as `lfo` (0..1), or null while Amount is zero. The lamp
-advances it on animation frames between snapshots: its brightness is the triangle,
-scaled by the square root of Amount. It goes dark when snapshots stop changing,
-for example when audio stops. SYNC and QUALITY moved below the artwork to make room.
+Snapshots carry the phases as `lfo`, an array of 0..1 or null while that Amount is
+zero. The lamps advance them on animation frames between snapshots: brightness is
+the triangle, scaled by the square root of Amount. They go dark when snapshots stop
+changing, for example when audio stops. The LFOs take the logo's place in the
+artwork; the logo is moved by a `transform`, and SYNC and QUALITY sit below.
 
 ## Repaint cost
 
