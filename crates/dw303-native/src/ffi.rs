@@ -48,6 +48,16 @@ static NAMES: [&CStr; params::COUNT] = [
     c"Gate Length",
     c"Accent Sweep",
     c"Panel Theme",
+    c"Phaser Rate",
+    c"Phaser Feedback",
+    c"Phaser Mix",
+    c"Chorus Rate",
+    c"Chorus Mix",
+    c"Delay Time",
+    c"Delay Feedback",
+    c"Delay Tone",
+    c"Delay Width",
+    c"Delay Mix",
 ];
 
 #[unsafe(no_mangle)]

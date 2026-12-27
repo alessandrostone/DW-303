@@ -44,6 +44,9 @@ pub struct StepClock {
     midi_started: bool,
     pulse_sample: u64,
     pulse_interval: f64,
+    /// Averaged MIDI pulse interval, and the tempo last reported from it.
+    pulse_average: f64,
+    midi_tempo: Option<f64>,
     midi_edge: bool,
     invalid: u64,
 }
@@ -70,6 +73,8 @@ impl StepClock {
             midi_started: false,
             pulse_sample: 0,
             pulse_interval: 1000.0,
+            pulse_average: 0.0,
+            midi_tempo: None,
             midi_edge: false,
             invalid: 0,
         }
@@ -80,6 +85,7 @@ impl StepClock {
             return Err(StageError::InvalidSampleRate);
         }
         self.rate = sample_rate;
+        self.midi_tempo = None;
         self.reset();
         Ok(())
     }
@@ -95,6 +101,7 @@ impl StepClock {
         self.midi_started = false;
         self.pulse_sample = 0;
         self.pulse_interval = self.rate * 60.0 / (self.tempo * 24.0);
+        self.pulse_average = 0.0;
         self.midi_edge = false;
     }
     /// Select a master, stopping and rewinding it when the selection changes.
@@ -115,6 +122,29 @@ impl StepClock {
     /// Number of rejected non-finite/invalid numeric clock inputs.
     pub fn invalid_inputs(&self) -> u64 {
         self.invalid
+    }
+    /// Tempo of the current master in BPM. A MIDI clock's is measured from its pulses.
+    pub fn tempo(&self) -> f64 {
+        match self.source {
+            ClockSource::Midi => self.midi_tempo.unwrap_or(self.tempo),
+            _ => self.tempo,
+        }
+    }
+    /// Average about a beat of pulses, and report only changes larger than their jitter.
+    fn measure_midi_tempo(&mut self, interval: f64) {
+        let change = interval - self.pulse_average;
+        if self.pulse_average == 0.0 || change.abs() > 0.25 * self.pulse_average {
+            self.pulse_average = interval;
+        } else {
+            self.pulse_average += change / 24.0;
+        }
+        let tempo = (self.rate * 60.0 / (24.0 * self.pulse_average)).clamp(1.0, 1000.0);
+        if self
+            .midi_tempo
+            .is_none_or(|t| (t - tempo).abs() > 0.005 * t)
+        {
+            self.midi_tempo = Some(tempo);
+        }
     }
     fn beat(&self) -> f64 {
         self.anchor_beat
@@ -216,6 +246,7 @@ impl StepClock {
                     let interval = self.sample.wrapping_sub(self.pulse_sample);
                     if interval > 0 {
                         self.pulse_interval = interval as f64;
+                        self.measure_midi_tempo(interval as f64);
                     }
                     self.midi_pulse = self.midi_pulse.wrapping_add(1);
                 } else {

@@ -19,10 +19,10 @@ final class Probe: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         let fixture = """
         (()=>{const failures=[];const check=(ok,label)=>{if(!ok)failures.push(label)};
-        check(controls.size===29,'parameter controls');
-        check(document.querySelectorAll('[role=slider]').length===27,'knob roles');
+        check(controls.size===39,'parameter controls');
+        check(document.querySelectorAll('[role=slider]').length===37,'knob roles');
         check(document.querySelectorAll('.hit').length===24,'sequencer buttons');
-        check(document.querySelectorAll('filter').length===0,'no SVG filters');{const r=id=>document.getElementById(id).getBoundingClientRect().left;check(r('param-8')<r('param-7'),'Tempo knob (param-8) left of Volume (param-7)');check(document.getElementById('param-7').getAttribute('aria-label')==='Volume'&&document.getElementById('param-8').getAttribute('aria-label')==='Tempo','knob labels match bindings');}check(document.querySelectorAll('.knob .face use').length===25&&document.querySelectorAll('.knob.selector').length===2,'knob artwork present');
+        check(document.querySelectorAll('filter').length===0,'no SVG filters');{const r=id=>document.getElementById(id).getBoundingClientRect().left;check(r('param-8')<r('param-7'),'Tempo knob (param-8) left of Volume (param-7)');check(document.getElementById('param-7').getAttribute('aria-label')==='Volume'&&document.getElementById('param-8').getAttribute('aria-label')==='Tempo','knob labels match bindings');}check(document.querySelectorAll('.knob .face use').length===35&&document.querySelectorAll('.knob.selector').length===2,'knob artwork present');
         {const turn=()=>document.getElementById('param-1').style.getPropertyValue('--turn');check(turn()==='0deg','pointer at centre');}
         {const theme=()=>getComputedStyle(document.querySelector('.deck-high')).stopColor,acid=theme();window.ravetUpdate({params:{30:1}});check(theme()!==acid&&document.getElementById('theme').checked,'night theme recolours the artwork');window.ravetUpdate({params:{30:0}});check(theme()===acid,'acid theme returns');}
         {const box=document.getElementById('panel').getBoundingClientRect(),out=[...document.querySelectorAll('.hit,.knob,.tool,.switch,select,.led')].filter(e=>{const r=e.getBoundingClientRect();return r.width&&(r.left<box.left||r.right>box.right||r.top<box.top||r.bottom>box.bottom);});check(!out.length,'controls inside the panel');}

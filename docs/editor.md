@@ -27,6 +27,7 @@ bounded and idempotent, including rounded endpoint sizes.
 | 12 | Run / Stop | 0 stopped, 1 running |
 | 13–29 | LFO, drive and modification knobs, below | 0–1 rotation |
 | 30 | Panel Theme | 0 Acid (light), 1 Night; not automatable |
+| 31–40 | Phaser, chorus and delay knobs, below | 0–1 rotation |
 
 Parameter metadata and defaults come from the engine schema. Circuit taper
 remains in the circuit crates. Knobs use `RavetControls.Knob`, and the page
@@ -150,6 +151,28 @@ measurement and do not model a circuit (`crates/dw303-voice/src/drive.rs`).
 
 Makeup gain follows Drive, so it changes the sound much more than the level. At
 the default Drive of zero the output is identical to a build without the effects.
+
+## Phaser, chorus and delay (DW-303 extensions)
+
+They run in this order after VOLUME, at the host's sample rate
+(`crates/dw303-engine/src/fx.rs`), and make the output stereo; a mono host gets the
+average of both channels. The phaser, the chorus and the delay storage come from
+`ravet-signal`. MIX at zero, the default, skips an effect: with all three off the
+output is identical to a build without them.
+
+| Effect | Knobs (parameters) | |
+|---|---|---|
+| Phaser | Rate, Feedback, Mix (31–33) | six stages, 0.05 to 5 Hz, channels a quarter cycle apart |
+| Chorus | Rate, Mix (34, 35) | 12 ms, same rates; off above 192 kHz |
+| Delay | Time, Feedback, Tone, Width, Mix (36–40) | below |
+
+Time snaps to eleven note values from 1/32 to 1/2 (`params::DIVISIONS`, repeated in
+the page) at the tempo of the SYNC source; a MIDI clock's tempo is measured from its
+pulses. Echoes longer than four seconds are halved until they fit. Changing the time
+crossfades. Width goes from echoes in place to ping-pong. Tone is a low-pass on every
+repeat, 800 Hz to 16 kHz. Phaser and chorus Mix end at equal parts, where the effect
+is strongest; delay Mix keeps the dry sound whole up to its centre. There is no
+limiter: echoes add to the level.
 
 ## Modification knobs (DW-303 extensions)
 

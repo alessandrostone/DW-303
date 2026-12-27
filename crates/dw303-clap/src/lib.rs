@@ -301,9 +301,7 @@ impl PluginMainThreadParams for Dw303Main<'_> {
         }
         match ParameterId(id.get()) {
             params::TEMPO => write!(writer, "{value:.1} BPM"),
-            id if params::is_lfo_rate(id) => {
-                write!(writer, "{:.2} Hz", params::lfo_hertz(value))
-            }
+            params::DELAY_TIME => writer.write_str(params::delay_name(value)),
             params::RUN => writer.write_str(if value < 0.5 { "Stopped" } else { "Running" }),
             params::WAVEFORM => writer.write_str(if value < 0.5 { "Saw" } else { "Square" }),
             params::SYNC_MODE => writer.write_str(match value.round() as i32 {
@@ -313,8 +311,11 @@ impl PluginMainThreadParams for Dw303Main<'_> {
             }),
             params::QUALITY => writer.write_str(if value < 0.5 { "Economy" } else { "Full" }),
             params::PANEL_THEME => writer.write_str(if value < 0.5 { "Acid" } else { "Night" }),
-            _ if index_of(id).is_some() => write!(writer, "{:.1}", value * 10.0),
-            _ => Err(std::fmt::Error),
+            _ if index_of(id).is_none() => Err(std::fmt::Error),
+            id => match params::hertz(id, value) {
+                Some(hertz) => write!(writer, "{hertz:.2} Hz"),
+                None => write!(writer, "{:.1}", value * 10.0),
+            },
         }
     }
     fn text_to_value(&self, id: ClapId, text: &CStr) -> Option<f64> {
@@ -337,9 +338,12 @@ impl PluginMainThreadParams for Dw303Main<'_> {
         if let Some(choice) = choice {
             return Some(choice);
         }
-        if params::is_lfo_rate(d.id) {
+        if d.id == params::DELAY_TIME {
+            return params::delay_rotation(text);
+        }
+        if params::hertz(d.id, 0.0).is_some() {
             let hertz = text.trim_end_matches("Hz").trim().parse().ok()?;
-            return params::lfo_rotation(hertz);
+            return params::hertz_rotation(d.id, hertz);
         }
         let number: f64 = text.trim_end_matches("BPM").trim().parse().ok()?;
         // Knobs display 0–10 like the panel legend.

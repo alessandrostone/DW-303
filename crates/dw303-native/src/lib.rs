@@ -368,9 +368,7 @@ pub fn value_text(index: usize, value: f32) -> Option<String> {
     let mut text = String::new();
     match d.id {
         params::TEMPO => write!(text, "{value:.1} BPM").ok()?,
-        id if params::is_lfo_rate(id) => {
-            write!(text, "{:.2} Hz", params::lfo_hertz(f64::from(value))).ok()?
-        }
+        params::DELAY_TIME => text.push_str(params::delay_name(value.into())),
         params::RUN => text.push_str(if value < 0.5 { "Stopped" } else { "Running" }),
         params::WAVEFORM => text.push_str(if value < 0.5 { "Saw" } else { "Square" }),
         params::SYNC_MODE => text.push_str(match value.round() as i32 {
@@ -380,8 +378,11 @@ pub fn value_text(index: usize, value: f32) -> Option<String> {
         }),
         params::QUALITY => text.push_str(if value < 0.5 { "Economy" } else { "Full" }),
         params::PANEL_THEME => text.push_str(if value < 0.5 { "Acid" } else { "Night" }),
-        // Knobs display 0–10 like the panel legend.
-        _ => write!(text, "{:.1}", value * 10.0).ok()?,
+        id => match params::hertz(id, value.into()) {
+            Some(hertz) => write!(text, "{hertz:.2} Hz").ok()?,
+            // Knobs display 0–10 like the panel legend.
+            None => write!(text, "{:.1}", value * 10.0).ok()?,
+        },
     }
     Some(text)
 }
@@ -406,9 +407,12 @@ pub fn text_value(index: usize, text: &str) -> Option<f32> {
     if let Some(choice) = choice {
         return Some(choice);
     }
-    if params::is_lfo_rate(d.id) {
+    if d.id == params::DELAY_TIME {
+        return params::delay_rotation(text).map(|r| r as f32);
+    }
+    if params::hertz(d.id, 0.0).is_some() {
         let hertz = text.trim_end_matches("Hz").trim().parse().ok()?;
-        return params::lfo_rotation(hertz).map(|r| r as f32);
+        return params::hertz_rotation(d.id, hertz).map(|r| r as f32);
     }
     let number: f32 = text.trim_end_matches("BPM").trim().parse().ok()?;
     let value = if d.unit.is_empty() && d.range.intervals().is_none() {
