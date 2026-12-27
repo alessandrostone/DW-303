@@ -312,6 +312,7 @@ impl PluginMainThreadParams for Dw303Main<'_> {
                 _ => "MIDI clock",
             }),
             params::QUALITY => writer.write_str(if value < 0.5 { "Economy" } else { "Full" }),
+            params::PANEL_THEME => writer.write_str(if value < 0.5 { "Acid" } else { "Night" }),
             _ if index_of(id).is_some() => write!(writer, "{:.1}", value * 10.0),
             _ => Err(std::fmt::Error),
         }
@@ -323,11 +324,13 @@ impl PluginMainThreadParams for Dw303Main<'_> {
             (params::RUN, "Stopped")
             | (params::WAVEFORM, "Saw")
             | (params::SYNC_MODE, "Internal")
-            | (params::QUALITY, "Economy") => Some(0.0),
+            | (params::QUALITY, "Economy")
+            | (params::PANEL_THEME, "Acid") => Some(0.0),
             (params::RUN, "Running")
             | (params::WAVEFORM, "Square")
             | (params::SYNC_MODE, "Host")
-            | (params::QUALITY, "Full") => Some(1.0),
+            | (params::QUALITY, "Full")
+            | (params::PANEL_THEME, "Night") => Some(1.0),
             (params::SYNC_MODE, "MIDI clock") => Some(2.0),
             _ => None,
         };

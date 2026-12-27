@@ -47,6 +47,7 @@ static NAMES: [&CStr; params::COUNT] = [
     c"Amp Decay",
     c"Gate Length",
     c"Accent Sweep",
+    c"Panel Theme",
 ];
 
 #[unsafe(no_mangle)]

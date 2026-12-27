@@ -19,10 +19,14 @@ final class Probe: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         let fixture = """
         (()=>{const failures=[];const check=(ok,label)=>{if(!ok)failures.push(label)};
-        check(controls.size===28,'parameter controls');
+        check(controls.size===29,'parameter controls');
         check(document.querySelectorAll('[role=slider]').length===27,'knob roles');
         check(document.querySelectorAll('.hit').length===24,'sequencer buttons');
-        check(document.querySelectorAll('svg filter').length===55,'SVG filters present (37 panel + knob artwork)');{const r=id=>document.getElementById(id).getBoundingClientRect().left;check(r('param-8')<r('param-7'),'Tempo knob (param-8) left of Volume (param-7)');check(document.getElementById('param-7').getAttribute('aria-label')==='Volume'&&document.getElementById('param-8').getAttribute('aria-label')==='Tempo','knob labels match bindings');}check(document.querySelectorAll('.knob .face use').length===25&&document.querySelectorAll('.knob .face-static').length===2,'knob artwork present');{const cap=id=>getComputedStyle(document.getElementById(id)).getPropertyValue('--cap').trim();check(cap('param-1')==='rgb(200, 198, 198)'||cap('param-1')==='rgb(200,198,198)','cap at centre');}
+        check(document.querySelectorAll('filter').length===0,'no SVG filters');{const r=id=>document.getElementById(id).getBoundingClientRect().left;check(r('param-8')<r('param-7'),'Tempo knob (param-8) left of Volume (param-7)');check(document.getElementById('param-7').getAttribute('aria-label')==='Volume'&&document.getElementById('param-8').getAttribute('aria-label')==='Tempo','knob labels match bindings');}check(document.querySelectorAll('.knob .face use').length===25&&document.querySelectorAll('.knob.selector').length===2,'knob artwork present');
+        {const turn=()=>document.getElementById('param-1').style.getPropertyValue('--turn');check(turn()==='0deg','pointer at centre');}
+        {const theme=()=>getComputedStyle(document.querySelector('.deck-high')).stopColor,acid=theme();window.ravetUpdate({params:{30:1}});check(theme()!==acid&&document.getElementById('theme').checked,'night theme recolours the artwork');window.ravetUpdate({params:{30:0}});check(theme()===acid,'acid theme returns');}
+        {const box=document.getElementById('panel').getBoundingClientRect(),out=[...document.querySelectorAll('.hit,.knob,.tool,.switch,select,.led')].filter(e=>{const r=e.getBoundingClientRect();return r.width&&(r.left<box.left||r.right>box.right||r.top<box.top||r.bottom>box.bottom);});check(!out.length,'controls inside the panel');}
+        {const hits=[...document.querySelectorAll('.hit,.knob,.tool,.switch,select,.detent')].filter(e=>e.offsetParent&&!e.disabled).filter(e=>{const r=e.getBoundingClientRect(),t=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return t!==e&&!e.contains(t);});check(!hits.length,'nothing covers a control: '+hits.map(e=>e.id));}
         check(document.querySelectorAll('[id]').length===new Set([...document.querySelectorAll('[id]')].map(e=>e.id)).size,'unique IDs');
         window.ravetUpdate({params:{1:0.75,8:180,9:1,10:2,11:0,12:1},leds:{run:1,'step-1':1}});
         check(controls.get(1).current===0.75,'snapshot knob');

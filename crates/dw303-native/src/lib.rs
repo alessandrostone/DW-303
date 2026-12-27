@@ -378,6 +378,7 @@ pub fn value_text(index: usize, value: f32) -> Option<String> {
             _ => "MIDI clock",
         }),
         params::QUALITY => text.push_str(if value < 0.5 { "Economy" } else { "Full" }),
+        params::PANEL_THEME => text.push_str(if value < 0.5 { "Acid" } else { "Night" }),
         // Knobs display 0–10 like the panel legend.
         _ => write!(text, "{:.1}", value * 10.0).ok()?,
     }
@@ -391,11 +392,13 @@ pub fn text_value(index: usize, text: &str) -> Option<f32> {
         (params::RUN, "Stopped")
         | (params::WAVEFORM, "Saw")
         | (params::SYNC_MODE, "Internal")
-        | (params::QUALITY, "Economy") => Some(0.0),
+        | (params::QUALITY, "Economy")
+        | (params::PANEL_THEME, "Acid") => Some(0.0),
         (params::RUN, "Running")
         | (params::WAVEFORM, "Square")
         | (params::SYNC_MODE, "Host")
-        | (params::QUALITY, "Full") => Some(1.0),
+        | (params::QUALITY, "Full")
+        | (params::PANEL_THEME, "Night") => Some(1.0),
         (params::SYNC_MODE, "MIDI clock") => Some(2.0),
         _ => None,
     };
