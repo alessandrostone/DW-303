@@ -91,7 +91,7 @@ boundedly discards queued packets to prevent a stuck note. Denormals use
 blocking lock, I/O or unbounded loop.
 
 **Strict no-lock requirement remains unmet in the inherited engine:**
-`PanelLink::adopt_memory` and `publish_memory` call `Mutex::try_lock` for memory
+`PanelLink::adopt_session` and `publish_memory` call `Mutex::try_lock` for memory
 restore/publication. These never wait, but they are still lock operations. Fixing
 that exchange requires an engine change outside this assignment. No claim is
 made that the entire composed callback is lock-free or allocation-instrumented.

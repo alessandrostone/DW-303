@@ -84,7 +84,8 @@ exactly three; `random-setting` four; `undo-randomize`, `random-reset`,
 `randomize` value is a seed, 0..65535. Its Randomize (R) and Undo (Shift+R)
 buttons sit in the bottom bar and are disabled in the track modes. Settings…
 opens the generator settings, which snapshots report under `random`; a slider
-posts once, when released. Length − and + change the selected pattern by one
+posts once, when released, and at each whole step of the wheel. Wheel, Shift and Alt
+act as on the knobs. Length − and + change the selected pattern by one
 step per click; snapshots report the result as `selection.length`. See [sequencer.md](sequencer.md) for their ranges.
 Unknown keys/edges/actions, missing or extra fields, fractional/negative/out of
 range values, and messages over 4096 bytes reject before queueing. MODE accepts

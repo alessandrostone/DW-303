@@ -61,7 +61,11 @@ magic, versions, values and exact lengths. V1 and v2 hold exactly parameters 1 t
 12; the LFOs then take their defaults. V3 has the same layout with any set of
 parameters: missing ones take their default and unknown ones are ignored, so later
 parameters need no new version. Saving writes v3 only when a parameter after 12 is
+or a Randomize setting is
 away from its default; otherwise it writes v2, which older releases can open.
+The Randomize settings are v3 records 1001 to 1008, in `RandomSetting::ALL` order;
+no parameter may use these IDs. A value a release does not know, such as a later
+scale, falls back to its default alone.
 V1 accepts only the original complete
 parameter record and restores factory memory. Invalid input applies neither
 parameters nor memory. Restore intentionally clears transient edit/held/run state

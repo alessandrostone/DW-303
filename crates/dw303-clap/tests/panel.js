@@ -10,6 +10,7 @@ class Node {
   emit(type,extra={}){for(const f of this.listeners[type]||[])f({button:0,pointerId:1,detail:0,preventDefault(){},...extra});}
 }
 for(const match of html.matchAll(/id="([^"]+)"/g))nodes.set(match[1],new Node(match[1]));
+for(const match of html.matchAll(/<input id="([^"]+)" type="([^"]+)"/g))nodes.get(match[1]).type=match[2];
 const hits=[...html.matchAll(/<button id="([^"]+)" class="hit"/g)].map(m=>nodes.get(m[1]));
 const lamps=[...nodes.values()].filter(n=>n.id.startsWith('led-'));
 class Knob {constructor(node,number,spec,post){this.node=node;this.current=this.defaultValue=spec.value;this.spec=spec;this.post=post;}paint(v){this.current=v;}update(v){this.paint(v);}commit(v){this.post({type:'edit',value:v});this.paint(v);}change(v){this.post({type:'value',value:v});this.paint(v);}}
@@ -97,6 +98,10 @@ assert.deepStrictEqual(text(),original);}
 nodes.get('theme').checked=true;nodes.get('theme').emit('change');assert.equal(panel.dataset.theme,'night');}
 // The numbers and words around the selectors are clickable, light up, and also post only changes.
 evaluate("selectors.get('mode').paint(2)");messages.length=0;nodes.get('mode-3').emit('click');nodes.get('mode-3').emit('click');nodes.get('group-4').emit('click');assert.deepStrictEqual(messages.splice(0).map(m=>[m.action,m.value]),[['mode',3],['pattern-group',4]]);assert.equal(nodes.get('mode-3').dataset.on,'1');assert.equal(nodes.get('mode-2').dataset.on,'0');
+// Shift or Alt pressed or released during a drag re-anchors it at the last position, so nothing jumps.
+{const knob=evaluate('controls.get(2)'),node=nodes.get('param-2'),value=y=>knob.origin+(knob.originY-y)/(knob.fine?1500:150),move=(clientY,fine)=>{node.emit('pointermove',{clientY,altKey:fine});knob.fine=fine;return Math.round(value(clientY)*10000)/10000;};
+knob.pointer=null;node.emit('pointerdown',{clientY:100});Object.assign(knob,{pointer:1,origin:0.5,originY:100});
+assert.equal(move(70,false),0.7);assert.equal(move(70,true),0.7);assert.equal(move(55,true),0.71);assert.equal(move(55,false),0.71);assert.equal(move(40,false),0.81);knob.pointer=null;}
 // Randomize settings: toggle, snapshot, one message per finished change, no snap-back while dragging.
 const settings=nodes.get('random-settings'),density=nodes.get('random-density'),plain=()=>messages.splice(0).map(m=>JSON.parse(JSON.stringify(m)));
 settings.hidden=true;nodes.get('random-open').emit('click');assert.equal(settings.hidden,false);assert.equal(nodes.get('random-open').attrs['aria-expanded'],'true');
@@ -107,6 +112,17 @@ evaluate('window.ravetUpdate({random:{density:78}})');assert.equal(writes,0);eva
 density.value='30';density.emit('input');evaluate('window.ravetUpdate({random:{density:78}})');assert.equal(density.value,'30');assert.equal(nodes.get('random-density-value').textContent,'30%');assert.equal(messages.length,0);
 density.emit('change');assert.deepStrictEqual(plain(),[{action:'random-setting',key:'density',value:30,type:'panel'}]);
 evaluate('window.ravetUpdate({random:{density:55}})');assert.equal(density.value,'55');
+// Sliders follow the wheel and Shift like the knobs; macOS reports Shift and a mouse wheel as sideways.
+{const slider=nodes.get('random-slides');slider.value='22';const wheel=e=>slider.emit('wheel',{deltaY:0,deltaX:0,...e}),sent=()=>plain().map(m=>[m.key,m.value]);
+wheel({deltaY:-1});wheel({deltaY:-1});wheel({deltaY:1});assert.deepStrictEqual(sent(),[['slides',23],['slides',24],['slides',23]]);
+for(let i=0;i<4;i++)wheel({deltaX:-1,shiftKey:true});assert.deepStrictEqual(sent(),[]);wheel({deltaX:-1,shiftKey:true});assert.deepStrictEqual(sent(),[['slides',24]]);wheel({});assert.deepStrictEqual(sent(),[]);
+slider.value='100';wheel({deltaY:-1});assert.deepStrictEqual(sent(),[]);
+// Dragging: taken by the thumb it does not jump, Shift is ten times finer, one message at the end; the track jumps.
+slider.value='50';slider.offsetWidth=116;slider.getBoundingClientRect=()=>({left:0,width:116});
+slider.emit('pointerdown',{clientX:60});slider.emit('pointermove',{clientX:70});assert.equal(slider.value,'60');slider.emit('pointermove',{clientX:90,shiftKey:true});assert.equal(slider.value,'62');
+evaluate('window.ravetUpdate({random:{slides:50}})');assert.equal(slider.value,'62');assert.deepStrictEqual(sent(),[]);slider.emit('pointerup');slider.emit('lostpointercapture');assert.deepStrictEqual(sent(),[['slides',62]]);
+slider.emit('pointerdown',{clientX:28});slider.emit('pointerup');assert.deepStrictEqual(sent(),[['slides',20]]);
+const knob=nodes.get('param-2');evaluate('controls.get(2).current=0.5');knob.emit('wheel',{deltaY:0,deltaX:-1,shiftKey:true});assert.deepStrictEqual(messages.splice(0).map(m=>Math.round(m.value*1000)),[501]);knob.emit('wheel',{deltaY:0,deltaX:0});assert.equal(messages.length,0);}
 nodes.get('random-reset').emit('click');assert.deepStrictEqual(plain(),[{action:'random-reset',type:'panel'}]);
 key('keydown','Escape');assert.equal(settings.hidden,true);nodes.get('random-open').emit('click');nodes.get('random-close').emit('click');assert.equal(settings.hidden,true);
 evaluate('selection=null');
