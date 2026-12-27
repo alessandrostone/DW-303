@@ -1,6 +1,10 @@
 //! The shared state in a file, with durable atomic replacement, outside audio.
 use crate::Result;
-use dw303_engine::{link::Memory, params, state};
+use dw303_engine::{
+    link::{Memory, RandomSettings},
+    params,
+    state::{self, Session},
+};
 use std::{
     io::Write,
     path::{Path, PathBuf},
@@ -26,7 +30,7 @@ pub(crate) fn path() -> Result<PathBuf> {
     };
     Ok(directory.join("state.bin"))
 }
-pub(crate) fn read(path: &Path) -> Result<([f32; params::COUNT], Memory)> {
+pub(crate) fn read(path: &Path) -> Result<Session> {
     use std::io::Read;
     let mut bytes = Vec::new();
     std::fs::File::open(path)?
@@ -34,8 +38,13 @@ pub(crate) fn read(path: &Path) -> Result<([f32; params::COUNT], Memory)> {
         .read_to_end(&mut bytes)?;
     state::decode(&bytes).ok_or_else(|| "Invalid DW-303 state".into())
 }
-pub(crate) fn write(path: &Path, values: [f32; params::COUNT], memory: &Memory) -> Result<()> {
-    let bytes = state::encode(values, memory).ok_or("Invalid DW-303 state")?;
+pub(crate) fn write(
+    path: &Path,
+    values: [f32; params::COUNT],
+    memory: &Memory,
+    random: RandomSettings,
+) -> Result<()> {
+    let bytes = state::encode(values, memory, random).ok_or("Invalid DW-303 state")?;
     let parent = path.parent().ok_or("Missing state directory")?;
     std::fs::create_dir_all(parent)?;
     let temporary = parent.join(format!(".state-{}.tmp", std::process::id()));
@@ -67,10 +76,11 @@ mod tests {
         let mut memory = dw303_engine::factory_memory();
         let dir = std::env::temp_dir().join(format!("dw303-state-test-{}", std::process::id()));
         let path = dir.join("state.bin");
-        write(&path, values, &memory).unwrap();
+        let random = RandomSettings::from_bytes([20, 9, 60, 5, 40, 30, 20, 10]);
+        write(&path, values, &memory, RandomSettings::default()).unwrap();
         memory.bank.patterns[0].steps[0].accent = true;
-        write(&path, values, &memory).unwrap();
-        assert_eq!(read(&path).unwrap(), (values, memory));
+        write(&path, values, &memory, random).unwrap();
+        assert_eq!(read(&path).unwrap(), (values, memory, random));
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

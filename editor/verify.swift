@@ -40,6 +40,8 @@ final class Probe: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         check(messages.map(m=>m.type).join(',')==='begin,value,end','keyboard gestures');
         messages=[];node.dispatchEvent(new MouseEvent('dblclick',{bubbles:true}));check(messages[0]?.type==='edit'&&messages[0]?.value===0.5,'default');
         messages=[];node.dispatchEvent(new WheelEvent('wheel',{deltaY:-100,bubbles:true,cancelable:true}));check(messages[0]?.type==='edit'&&messages[0]?.value>0.5,'wheel');
+        {const slider=document.getElementById('random-density'),wheel=e=>slider.dispatchEvent(new WheelEvent('wheel',{bubbles:true,cancelable:true,...e}));slider.value='50';wheel({deltaY:-100});check(slider.value==='51','slider wheel');for(let i=0;i<10;i++)wheel({deltaX:100,shiftKey:true});check(slider.value==='50','slider fine wheel');}
+        check(document.querySelectorAll('#random-scale option').length===21,'scales');
         for(const size of [[818,393],[1227,589],[2045,981]]){const scale=Math.min(size[0]/1636,size[1]/785);check(scale>=0.49&&scale<=1.26,'scale range');}
         return {failures,knobs:document.querySelectorAll('[role=slider]').length,buttons:document.querySelectorAll('.hit').length,viewport:[innerWidth,innerHeight],panel:panel.getBoundingClientRect().toJSON()};})()
         """

@@ -226,12 +226,11 @@ impl Dw303Engine {
     }
     fn panel_block(&mut self) {
         if let Some(link) = self.link.clone() {
-            if let Some(memory) = link.adopt_memory(&mut self.memory_generation) {
+            if let Some((memory, random)) = link.adopt_session(&mut self.memory_generation) {
                 self.memory = memory;
                 self.preview_active = false;
                 self.preview_head = 0;
                 self.preview_count = 0;
-                let random = self.editor.random_settings();
                 self.editor = Editor::new();
                 self.editor.set_random_settings(random);
                 self.sequencer.reset();
@@ -576,7 +575,7 @@ mod tests {
         );
     }
     #[test]
-    fn random_settings_outlive_restore_and_reactivation() {
+    fn random_settings_follow_restore_and_outlive_reactivation() {
         use link::RandomSetting;
         let link = Arc::new(PanelLink::new());
         let config =
@@ -588,13 +587,17 @@ mod tests {
         render(&mut engine);
         let shown = || link.display().unwrap().random.get(RandomSetting::Density);
         assert_eq!(shown(), 35);
-        link.load_memory(factory_memory());
+        // A restore replaces them; saving and the panel see it before the audio thread does.
+        let mut restored = link::RandomSettings::default();
+        assert!(restored.set(RandomSetting::Density, 60));
+        link.load_session(factory_memory(), restored);
+        assert_eq!(link.random_settings(), restored);
         render(&mut engine);
-        assert_eq!(shown(), 35);
+        assert_eq!(shown(), 60);
         let mut engine = Dw303Engine::with_link(link.clone());
         engine.prepare(config()).unwrap();
         render(&mut engine);
-        assert_eq!(shown(), 35);
+        assert_eq!(shown(), 60);
         link.push(PanelAction::ResetRandomSettings).unwrap();
         render(&mut engine);
         assert_eq!(link.random_settings(), link::RandomSettings::default());

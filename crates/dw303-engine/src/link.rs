@@ -53,7 +53,7 @@ pub struct PanelLink {
     /// Zero while an LFO is off, otherwise bit 16 and the phase.
     lfos: [AtomicU32; 4],
     memory: Mutex<Memory>,
-    pending: Mutex<Option<Memory>>,
+    pending: Mutex<Option<(Memory, RandomSettings)>>,
     generation: AtomicU32,
 }
 impl Default for PanelLink {
@@ -123,7 +123,7 @@ impl PanelLink {
     /// Main-thread save snapshot; includes a pending restore if not yet adopted.
     pub fn memory(&self) -> Memory {
         let pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(memory) = pending.as_ref() {
+        if let Some((memory, _)) = pending.as_ref() {
             return memory.clone();
         }
         self.memory
@@ -132,19 +132,20 @@ impl PanelLink {
             .clone()
     }
     /// Main-thread restore after complete codec validation.
-    pub fn load_memory(&self, memory: Memory) {
-        *self.pending.lock().unwrap_or_else(|e| e.into_inner()) = Some(memory);
+    pub fn load_session(&self, memory: Memory, random: RandomSettings) {
+        *self.pending.lock().unwrap_or_else(|e| e.into_inner()) = Some((memory, random));
         self.generation.fetch_add(1, Ordering::Release);
     }
     /// Audio consumer: retry on contention, acknowledge only successful adoption.
-    pub fn adopt_memory(&self, seen: &mut u32) -> Option<Memory> {
+    pub fn adopt_session(&self, seen: &mut u32) -> Option<(Memory, RandomSettings)> {
         if self.generation.load(Ordering::Acquire) == *seen {
             return None;
         }
         let mut slot = self.pending.try_lock().ok()?;
         let mut published = self.memory.try_lock().ok()?;
-        if let Some(memory) = slot.as_ref() {
+        if let Some((memory, random)) = slot.as_ref() {
             published.clone_from(memory);
+            self.random.store(random_word(*random), Ordering::SeqCst);
         }
         *seen = self.generation.load(Ordering::Acquire);
         slot.take()
@@ -191,9 +192,13 @@ impl PanelLink {
             slot.store(word, Ordering::Relaxed);
         }
     }
-    /// Last published Randomize settings; they outlive the engine and the editor
-    /// view, but are not part of the saved state.
+    /// Main-thread Randomize settings, for the panel and for saving; includes a
+    /// pending restore if not yet adopted. They outlive the engine.
     pub fn random_settings(&self) -> RandomSettings {
+        let pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((_, random)) = pending.as_ref() {
+            return *random;
+        }
         RandomSettings::from_bytes(self.random.load(Ordering::SeqCst).to_le_bytes())
     }
     /// Main-thread reader: bounded attempts; retain last display if None.
@@ -485,13 +490,15 @@ mod tests {
         assert!(!l.publish_memory(&m));
         drop(guard);
         assert!(l.publish_memory(&m));
-        l.load_memory(m.clone());
+        let mut random = RandomSettings::default();
+        assert!(random.set(RandomSetting::Density, 35));
+        l.load_session(m.clone(), random);
         let guard = l.pending.lock().unwrap();
         let mut seen = 0;
-        assert!(l.adopt_memory(&mut seen).is_none());
+        assert!(l.adopt_session(&mut seen).is_none());
         assert_eq!(seen, 0);
         drop(guard);
-        assert_eq!(l.adopt_memory(&mut seen), Some(m));
-        assert!(l.adopt_memory(&mut seen).is_none());
+        assert_eq!(l.adopt_session(&mut seen), Some((m, random)));
+        assert!(l.adopt_session(&mut seen).is_none());
     }
 }

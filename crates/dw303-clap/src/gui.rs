@@ -609,7 +609,7 @@ mod tests {
             r#"{"type":"panel","action":"lengthen","value":1}"#,
             r#"{"type":"panel","action":"random-setting","key":"density"}"#,
             r#"{"type":"panel","action":"random-setting","key":"density","value":101}"#,
-            r#"{"type":"panel","action":"random-setting","key":"scale","value":8}"#,
+            r#"{"type":"panel","action":"random-setting","key":"scale","value":21}"#,
             r#"{"type":"panel","action":"random-setting","key":"tempo","value":1}"#,
         ] {
             assert!(parse_panel(text).is_err());
@@ -684,6 +684,12 @@ mod tests {
         // The glow is drawn with gradients: SVG filters make every repaint expensive.
         assert_eq!(page.matches("<filter").count(), 0);
         assert!(page.contains("id=\"theme\""));
+        // The scale list offers exactly the generator's scales.
+        let list = page.split("id=\"random-scale\"").nth(1).unwrap();
+        let list = list.split("</select>").next().unwrap();
+        let scales = RandomSetting::Scale.maximum();
+        assert_eq!(list.matches("<option").count(), usize::from(scales) + 1);
+        assert!((0..=scales).all(|n| list.contains(&format!("value=\"{n}\""))));
         for id in (1..=8).chain(13..=29) {
             assert!(page.contains(&format!("id=\"param-{id}\"")));
         }

@@ -296,7 +296,7 @@ Step 1 is always a note and a tie never follows a rest.
 
 | Setting | Range | Default | Meaning |
 |---|---|---|---|
-| `scale` | 0-7 | 0 | minor pentatonic, blues, natural minor, harmonic minor, phrygian, phrygian dominant, major, chromatic |
+| `scale` | 0-20 | 0 | minor pentatonic, blues, natural minor, harmonic minor, phrygian, phrygian dominant, major, chromatic, dorian, lydian, mixolydian, locrian, melodic minor, major pentatonic, hungarian minor, neapolitan minor, double harmonic, hirajoshi, in-sen, whole tone, diminished |
 | `key` | 0-11 | 0 | root note, C to B |
 | `density` | 0-100 % | 78 | steps that sound; repeated rests are made rarer |
 | `ties` | 0-100 % | 15 | sounding steps that hold the previous note |
@@ -305,9 +305,9 @@ Step 1 is always a note and a tie never follows a rest.
 | `root` | 0-100 % | 45 | notes on the root; the others are drawn evenly from the scale |
 
 `PanelAction::RandomSetting` changes one setting for later randomizing and
-`ResetRandomSettings` restores the defaults. The settings survive closing the
-editor, a state restore and an engine restart, but are **not** saved: state v2
-has no field for them.
+`ResetRandomSettings` restores the defaults. They are saved with
+the session (see [panel-link.md](panel-link.md)), and a session without them
+restores the defaults. The saved scale is its number: only append to the list.
 
 It works in Pattern Play and Pattern Write, also while running (the change is
 heard at once), and is ignored in the track modes. While a pattern is queued, the
