@@ -235,6 +235,8 @@ pub struct PitchCv {
     c: Components,
     voltage: f64,
     retention: f64,
+    rate: f64,
+    slide_scale: f64,
 }
 
 impl PitchCv {
@@ -245,14 +247,28 @@ impl PitchCv {
             c,
             voltage: 0.0,
             retention: libm::exp(-1.0 / (48_000.0 * c.slide_resistance * c.slide_capacitance)),
+            rate: 48_000.0,
+            slide_scale: 1.0,
         }
     }
     /// Set rate without altering the capacitor voltage; invalid rates preserve state.
     pub fn prepare(&mut self, sample_rate: f64) -> Result<(), StageError> {
         rate_valid(sample_rate)?;
-        self.retention =
-            libm::exp(-1.0 / (sample_rate * self.c.slide_resistance * self.c.slide_capacitance));
+        self.rate = sample_rate;
+        self.update_retention();
         Ok(())
+    }
+    /// Extension: multiply the slide resistance, and so the glide time. One is
+    /// the unmodified circuit; invalid scales are ignored.
+    pub fn set_slide_scale(&mut self, scale: f64) {
+        if scale.is_finite() && scale > 0.0 {
+            self.slide_scale = scale;
+            self.update_retention();
+        }
+    }
+    fn update_retention(&mut self) {
+        let resistance = self.c.slide_resistance * self.slide_scale;
+        self.retention = libm::exp(-1.0 / (self.rate * resistance * self.c.slide_capacitance));
     }
     /// Discharge the slide storage capacitor.
     pub fn reset(&mut self) {

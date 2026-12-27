@@ -156,6 +156,23 @@ Makeup gain follows Drive, so it changes the sound much more than the level. At
 the default Drive of zero the output is identical to a build without the effects.
 VOLUME and the LFO columns moved left to make room.
 
+## Modification knobs (DW-303 extensions)
+
+Five values the TB-303 fixes, in the top left corner (parameters 25 to 29). The
+centre, where a double-click returns, is the original circuit bit for bit.
+
+| Knob | Scales | Range (centre) |
+|---|---|---|
+| Slide | slide resistance into C35 | 2 to 280 ms (23 ms) |
+| Acc Decay | R138 on accented notes, where Decay has no effect | 7 to 680 ms (68 ms) |
+| Amp Decay | R123, recharging C42 | 0.05 to 6.3 s (1.6 s) |
+| Gate | part of a step an unslid pattern note sounds for | 5 to 95 % (50 %) |
+| Acc Sweep | accent swing reaching the cutoff | 0 to 200 % (100 %) |
+
+The times are the model's fitted component values. Gate affects patterns, not
+MIDI keys. The interfaces are in `docs/circuit/contracts.md`. The DJW logo made
+room for the knobs, and the RAVET logo moved beside the product logo.
+
 ## Repaint cost
 
 The artwork's SVG filters make any repaint over it expensive. Elements that change

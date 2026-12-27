@@ -93,6 +93,11 @@ pub struct Knobs {
     pub saturator_mix: f64,
     pub distortion_drive: f64,
     pub distortion_tone: f64,
+    /// Extensions: values the TB-303 fixes; the centre is the original circuit.
+    pub slide_time: f64,
+    pub accent_decay: f64,
+    pub amp_decay: f64,
+    pub accent_sweep: f64,
     pub square: bool,
 }
 
@@ -110,6 +115,10 @@ impl Knobs {
             self.saturator_mix,
             self.distortion_drive,
             self.distortion_tone,
+            self.slide_time,
+            self.accent_decay,
+            self.amp_decay,
+            self.accent_sweep,
         ]
         .into_iter()
         .all(f64::is_finite)
@@ -130,6 +139,10 @@ impl Default for Knobs {
             saturator_mix: 1.0,
             distortion_drive: 0.0,
             distortion_tone: 0.5,
+            slide_time: 0.5,
+            accent_decay: 0.5,
+            amp_decay: 0.5,
+            accent_sweep: 0.5,
             square: false,
         }
     }
@@ -157,6 +170,38 @@ impl KnobOffsets {
         add(&mut knobs.env_mod, self.env_mod);
         add(&mut knobs.decay, self.decay);
         knobs
+    }
+}
+
+/// Exponential multiplier, exactly 1 at centre: `1 / down` to `up`.
+fn multiplier(rotation: f64, down: f64, up: f64) -> f64 {
+    let turn = 2.0 * rotation - 1.0;
+    if !turn.is_finite() {
+        1.0
+    } else if turn < 0.0 {
+        down.powf(turn.max(-1.0))
+    } else {
+        up.powf(turn.min(1.0))
+    }
+}
+/// Slide time constant multiplier: about 2 to 280 ms around the original 23 ms.
+pub fn slide_scale(rotation: f64) -> f64 {
+    multiplier(rotation, 12.0, 12.0)
+}
+/// Accented envelope decay multiplier: about 7 to 680 ms around 68 ms.
+pub fn accent_decay_scale(rotation: f64) -> f64 {
+    multiplier(rotation, 10.0, 10.0)
+}
+/// Amplifier decay multiplier: about 0.05 to 6.3 s around 1.6 s.
+pub fn amp_decay_scale(rotation: f64) -> f64 {
+    multiplier(rotation, 30.0, 4.0)
+}
+/// Accent sweep depth: none to twice the original.
+pub fn accent_sweep_depth(rotation: f64) -> f64 {
+    if rotation.is_finite() {
+        2.0 * rotation.clamp(0.0, 1.0)
+    } else {
+        1.0
     }
 }
 
@@ -208,6 +253,8 @@ pub struct Voice {
     knob_coefficient: f64,
     knobs_settled: bool,
     offsets: KnobOffsets,
+    /// Modification knobs as last applied to the stages.
+    modifications: [f64; 4],
 }
 
 impl Voice {
@@ -240,6 +287,7 @@ impl Voice {
             knob_coefficient: 0.0,
             knobs_settled: true,
             offsets: KnobOffsets::default(),
+            modifications: [0.5; 4],
         }
     }
 
@@ -351,14 +399,32 @@ impl Voice {
             self.target.distortion_drive,
         );
         s(&mut self.knobs.distortion_tone, self.target.distortion_tone);
+        s(&mut self.knobs.slide_time, self.target.slide_time);
+        s(&mut self.knobs.accent_decay, self.target.accent_decay);
+        s(&mut self.knobs.amp_decay, self.target.amp_decay);
+        s(&mut self.knobs.accent_sweep, self.target.accent_sweep);
         self.knobs.square = self.target.square;
         self.knobs_settled = self.knobs == self.target && self.target.all_finite();
+    }
+
+    fn apply_modifications(&mut self, k: Knobs) {
+        let knobs = [k.slide_time, k.accent_decay, k.amp_decay, k.accent_sweep];
+        if knobs == self.modifications {
+            return;
+        }
+        self.modifications = knobs;
+        self.pitch.set_slide_scale(slide_scale(k.slide_time));
+        self.meg
+            .set_accent_decay_scale(accent_decay_scale(k.accent_decay));
+        self.veg.set_decay_scale(amp_decay_scale(k.amp_decay));
+        self.sweep.set_depth(accent_sweep_depth(k.accent_sweep));
     }
 
     /// One oversampled circuit tick, returning the OUTPUT jack voltage.
     fn tick_circuit(&mut self, input: VoiceInput, trigger: bool) -> f64 {
         self.smooth_knobs();
         let k = self.offsets.apply(self.knobs);
+        self.apply_modifications(k);
         let cv = self.pitch.tick(input.note, input.slide);
         let osc = self.vco.tick(cv, k.tuning);
         let waveform = if k.square { osc.square } else { osc.saw };
@@ -578,6 +644,10 @@ mod tests {
                 k.saturator_mix,
                 k.distortion_drive,
                 k.distortion_tone,
+                k.slide_time,
+                k.accent_decay,
+                k.amp_decay,
+                k.accent_sweep,
             ]
             .map(f64::to_bits)
         };

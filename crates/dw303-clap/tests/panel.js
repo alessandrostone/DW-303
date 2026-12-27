@@ -12,7 +12,7 @@ class Node {
 for(const match of html.matchAll(/id="([^"]+)"/g))nodes.set(match[1],new Node(match[1]));
 const hits=[...html.matchAll(/<button id="([^"]+)" class="hit"/g)].map(m=>nodes.get(m[1]));
 const lamps=[...nodes.values()].filter(n=>n.id.startsWith('led-'));
-class Knob {constructor(node,number,spec,post){this.node=node;this.current=spec.value;this.spec=spec;this.post=post;}paint(v){this.current=v;}update(v){this.paint(v);}commit(v){this.post({type:'edit',value:v});this.paint(v);}change(v){this.post({type:'value',value:v});this.paint(v);}}
+class Knob {constructor(node,number,spec,post){this.node=node;this.current=this.defaultValue=spec.value;this.spec=spec;this.post=post;}paint(v){this.current=v;}update(v){this.paint(v);}commit(v){this.post({type:'edit',value:v});this.paint(v);}change(v){this.post({type:'value',value:v});this.paint(v);}}
 class Simple {constructor(){}update(){}}
 const windowListeners={},frames=[],clock={now:0};
 const context=vm.createContext({document:{getElementById:id=>nodes.get(id),querySelectorAll:q=>q==='.hit'?hits:lamps},innerWidth:1227,innerHeight:589,addEventListener(k,f){(windowListeners[k]??=[]).push(f);},setInterval(){},setTimeout:f=>f(),requestAnimationFrame:f=>frames.push(f),performance:{now:()=>clock.now},RavetControls:{Knob,Toggle:Simple,Choice:Simple},webkit:{messageHandlers:{ravet:{postMessage:m=>messages.push(m)}}}});
@@ -86,6 +86,12 @@ frame(700);for(const n of [0,1,2,3])assert.equal(glow(n),0);assert.equal(frames.
 // Saturator and distortion knobs start off, fully wet and at centre tone, and post like the others.
 assert.deepStrictEqual([21,22,23,24].map(id=>nodes.get('param-'+id).attrs['aria-valuetext']),['0.0','10.0','0.0','5.0']);
 for(const id of [21,22,23,24]){evaluate(`controls.get(${id}).commit(0.25)`);assert.deepStrictEqual(messages.splice(0).map(m=>[m.type,m.value]),[['edit',0.25]]);}
+// Modification knobs rest at the original circuit's values, and a double-click returns there.
+{const text=()=>[25,26,27,28,29].map(id=>nodes.get('param-'+id).attrs['aria-valuetext']),original=['23 ms','68 ms','1.57 s','50 %','100 %'];assert.deepStrictEqual(text(),original);
+for(const id of [25,26,27,28,29]){evaluate(`controls.get(${id}).commit(1)`);assert.deepStrictEqual(messages.splice(0).map(m=>[m.type,m.value]),[['edit',1]]);}
+assert.deepStrictEqual(text(),['278 ms','678 ms','6.30 s','95 %','200 %']);
+for(const id of [25,26,27,28,29]){evaluate(`controls.get(${id}).commit(controls.get(${id}).defaultValue)`);assert.deepStrictEqual(messages.splice(0).map(m=>[m.type,m.value]),[['edit',0.5]]);}
+assert.deepStrictEqual(text(),original);}
 // Randomize settings: toggle, snapshot, one message per finished change, no snap-back while dragging.
 const settings=nodes.get('random-settings'),density=nodes.get('random-density'),plain=()=>messages.splice(0).map(m=>JSON.parse(JSON.stringify(m)));
 settings.hidden=true;nodes.get('random-open').emit('click');assert.equal(settings.hidden,false);assert.equal(nodes.get('random-open').attrs['aria-expanded'],'true');

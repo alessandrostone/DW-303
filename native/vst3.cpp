@@ -26,7 +26,7 @@ using namespace Steinberg::Vst;
 
 static const FUID componentID(0xE1F1FE06, 0x6F8646FB, 0xB4115322, 0x94B6C139);
 constexpr uint32 maximumEvents = 1024;
-constexpr size_t parameterCount = 24;
+constexpr size_t parameterCount = 29;
 
 static int32 indexOf(ParamID id) {
     Dw303ParamInfo info;
