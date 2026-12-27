@@ -274,6 +274,7 @@ dependencies = [
  "dw303-vcf",
  "dw303-voice",
  "ravet-foundation",
+ "ravet-signal",
 ]
 
 [[package]]

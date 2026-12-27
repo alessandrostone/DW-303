@@ -87,6 +87,10 @@ frame(700);for(const n of [0,1,2,3])assert.equal(glow(n),0);assert.equal(frames.
 // Saturator and distortion knobs start off, fully wet and at centre tone, and post like the others.
 assert.deepStrictEqual([21,22,23,24].map(id=>nodes.get('param-'+id).attrs['aria-valuetext']),['0.0','10.0','0.0','5.0']);
 for(const id of [21,22,23,24]){evaluate(`controls.get(${id}).commit(0.25)`);assert.deepStrictEqual(messages.splice(0).map(m=>[m.type,m.value]),[['edit',0.25]]);}
+// Phaser, chorus and delay start off, and post like the others. The delay time reads as a note value.
+{const text=()=>[31,32,33,34,35,36,37,38,39,40].map(id=>nodes.get('param-'+id).attrs['aria-valuetext']);assert.deepStrictEqual(text(),['0.50 Hz','4.0','0.0','0.50 Hz','0.0','1/8D','4.0','5.0','5.0','0.0']);assert.equal(nodes.get('readout-36').textContent,'1/8D');
+for(let id=31;id<=40;id++){evaluate(`controls.get(${id}).commit(1)`);assert.deepStrictEqual(messages.splice(0).map(m=>[m.type,m.value]),[['edit',1]]);}
+assert.equal(text()[0],'5.00 Hz');assert.equal(text()[5],'1/2');}
 // Modification knobs rest at the original circuit's values, and a double-click returns there.
 {const text=()=>[25,26,27,28,29].map(id=>nodes.get('param-'+id).attrs['aria-valuetext']),original=['23 ms','68 ms','1.57 s','50 %','100 %'];assert.deepStrictEqual(text(),original);
 for(const id of [25,26,27,28,29]){evaluate(`controls.get(${id}).commit(1)`);assert.deepStrictEqual(messages.splice(0).map(m=>[m.type,m.value]),[['edit',1]]);}

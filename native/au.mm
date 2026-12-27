@@ -17,7 +17,7 @@
 
 using namespace ausdk;
 constexpr AudioUnitPropertyID editorContextProperty = 'D303';
-constexpr size_t parameterCount = 30;
+constexpr size_t parameterCount = 40;
 constexpr UInt32 maximumMidi = 1024;
 static CFStringRef stateKey = CFSTR("dw303State");
 
@@ -70,7 +70,7 @@ public:
     bool StreamFormatWritable(AudioUnitScope, AudioUnitElement) override { return IsInitialized() ? false : true; }
     bool CanScheduleParameters() const override { return false; }
     bool SupportsTail() override { return true; }
-    Float64 GetTailTime() override { return 0; }
+    Float64 GetTailTime() override { return 60; } // echoes at high FEEDBACK
     UInt32 SupportedNumChannels(const AUChannelInfo** out) override {
         static const AUChannelInfo channels[] = {{0, 2}}; if (out) *out = channels; return 1;
     }

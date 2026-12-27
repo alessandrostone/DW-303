@@ -690,7 +690,7 @@ mod tests {
         let scales = RandomSetting::Scale.maximum();
         assert_eq!(list.matches("<option").count(), usize::from(scales) + 1);
         assert!((0..=scales).all(|n| list.contains(&format!("value=\"{n}\""))));
-        for id in (1..=8).chain(13..=29) {
+        for id in (1..=8).chain(13..=29).chain(31..=40) {
             assert!(page.contains(&format!("id=\"param-{id}\"")));
         }
     }

@@ -3,10 +3,12 @@
 //!
 //! Pattern memory and the original panel editor live on the audio thread.
 pub mod factory;
+mod fx;
 mod lfo;
 pub mod link;
 pub mod params;
 pub mod state;
+use fx::{Fx, FxKnobs};
 use lfo::Lfo;
 use link::{Button, Editor, Memory, PanelAction, PanelLink};
 use std::sync::Arc;
@@ -30,6 +32,7 @@ pub struct Dw303Engine {
     voice: Voice,
     /// In [`params::LFOS`] order.
     lfos: [Lfo; 4],
+    fx: Fx,
     memory: Memory,
     editor: Editor,
     link: Option<Arc<PanelLink>>,
@@ -69,6 +72,7 @@ impl Dw303Engine {
             sequencer: Sequencer::default(),
             voice: Voice::new(),
             lfos: Default::default(),
+            fx: Fx::default(),
             memory: factory_memory(),
             editor: Editor::new(),
             link: None,
@@ -170,6 +174,18 @@ impl Dw303Engine {
         for (lfo, (rate, amount)) in self.lfos.iter_mut().zip(params::LFOS) {
             lfo.set(params::lfo_hertz(v(rate)), v(amount));
         }
+        self.fx.set(FxKnobs {
+            phaser_rate: v(params::PHASER_RATE),
+            phaser_feedback: v(params::PHASER_FEEDBACK),
+            phaser_mix: v(params::PHASER_MIX),
+            chorus_rate: v(params::CHORUS_RATE),
+            chorus_mix: v(params::CHORUS_MIX),
+            delay_time: v(params::DELAY_TIME),
+            delay_feedback: v(params::DELAY_FEEDBACK),
+            delay_tone: v(params::DELAY_TONE),
+            delay_width: v(params::DELAY_WIDTH),
+            delay_mix: v(params::DELAY_MIX),
+        });
         self.voice.set_quality(if v(params::QUALITY) >= 0.5 {
             Quality::Full
         } else {
@@ -188,6 +204,7 @@ impl Dw303Engine {
         if source == ClockSource::Internal {
             self.sequencer.clock.set_tempo(v(params::TEMPO));
         }
+        self.fx.set_tempo(self.sequencer.clock.tempo());
     }
 
     fn reflect_transport(&mut self) {
@@ -235,6 +252,7 @@ impl Dw303Engine {
                 self.editor.set_random_settings(random);
                 self.sequencer.reset();
                 self.voice.reset();
+                self.fx.reset();
                 self.dirty = true;
                 let _ = self.params.set(params::RUN, 0.0);
             }
@@ -290,6 +308,7 @@ impl Processor for Dw303Engine {
         self.lfos.iter_mut().for_each(|lfo| lfo.prepare(rate));
         self.update_controls();
         self.lfos.iter_mut().for_each(Lfo::reset);
+        self.fx.prepare(rate);
         self.voice.reset();
         self.config = Some(config);
         Ok(())
@@ -306,6 +325,7 @@ impl Processor for Dw303Engine {
         }
         self.panel_block();
         self.sequencer.clock.begin_host_block(block.transport);
+        self.fx.set_tempo(self.sequencer.clock.tempo());
         self.reflect_transport();
         let frames = block.audio.frames();
         let events = block.events;
@@ -333,13 +353,19 @@ impl Processor for Dw303Engine {
                 env_mod,
                 decay,
             });
-            let sample = (self
+            let sample = self
                 .voice
                 .tick(self.voice_input(command, sequencing || preview))
-                * self.output_gain) as f32;
-            for channel in 0..block.audio.output_channels() {
+                * self.output_gain;
+            let [left, right] = self.fx.tick(sample);
+            let channels = block.audio.output_channels();
+            for channel in 0..channels {
                 if let Some(out) = block.audio.output_mut(channel) {
-                    out[frame] = sample;
+                    out[frame] = match channel {
+                        _ if channels == 1 => 0.5 * (left + right),
+                        0 => left,
+                        _ => right,
+                    } as f32;
                 }
             }
         }
@@ -365,6 +391,7 @@ impl Processor for Dw303Engine {
 
         self.update_controls();
         self.lfos.iter_mut().for_each(Lfo::reset);
+        self.fx.reset();
     }
 
     fn deactivate(&mut self) {
@@ -601,6 +628,74 @@ mod tests {
         link.push(PanelAction::ResetRandomSettings).unwrap();
         render(&mut engine);
         assert_eq!(link.random_settings(), link::RandomSettings::default());
+    }
+    #[test]
+    fn effects_make_stereo_and_the_delay_follows_the_host_tempo() {
+        let transport = |tempo| Transport {
+            tempo: Some(tempo),
+            ..Transport::default()
+        };
+        // One short note, then silence; returns both channels of 1.2 seconds.
+        let run = |settings: &[(ParameterId, f32)], tempo: f64| {
+            let mut engine = Dw303Engine::new();
+            engine
+                .prepare(
+                    ProcessConfig::new(48000.0, 480, 128, AudioLayout::STEREO_INSTRUMENT).unwrap(),
+                )
+                .unwrap();
+            let (mut left, mut right) = (vec![0f32; 57_600], vec![0f32; 57_600]);
+            for (n, (l, r)) in left.chunks_mut(480).zip(right.chunks_mut(480)).enumerate() {
+                let mut events: Vec<_> = settings
+                    .iter()
+                    .filter(|_| n == 0)
+                    .map(|&(id, value)| EventData::ParameterValue { id, value })
+                    .collect();
+                if n == 0 {
+                    events.push(EventData::NoteOn {
+                        channel: 0,
+                        key: 48,
+                        velocity: 0.5,
+                    });
+                } else if n == 5 {
+                    events.push(EventData::NoteOff {
+                        channel: 0,
+                        key: 48,
+                        velocity: 0.0,
+                    });
+                }
+                let events: Vec<_> = events
+                    .into_iter()
+                    .map(|data| Event {
+                        frame_offset: 0,
+                        data,
+                    })
+                    .collect();
+                let mut outputs = [l, r];
+                let audio = AudioBuffer::separate(&[], &mut outputs, 480).unwrap();
+                let mut block = ProcessBlock::new(audio, &events, transport(tempo));
+                assert_eq!(engine.process(&mut block), ProcessStatus::Continue);
+            }
+            (left, right)
+        };
+        let dry = run(&[], 120.0);
+        assert_eq!(dry.0, dry.1);
+        for mix in [params::PHASER_MIX, params::CHORUS_MIX] {
+            let wet = run(&[(mix, 1.0)], 120.0);
+            assert!(wet.0 != wet.1 && wet.0 != dry.0);
+        }
+        let echo = [
+            (params::DELAY_MIX, 0.5),
+            (params::DELAY_TIME, 0.8),
+            (params::DELAY_FEEDBACK, 0.0),
+        ];
+        // A quarter note: 0.5 s at 120 BPM, 0.75 s at 80 BPM.
+        for (tempo, at) in [(120.0, 24_000), (80.0, 36_000)] {
+            let (wet, _) = run(&echo, tempo);
+            let first = (0..wet.len())
+                .find(|n| (wet[*n] - dry.0[*n]).abs() > 1e-3)
+                .unwrap();
+            assert!((at..at + 400).contains(&first), "{tempo}: {first}");
+        }
     }
     #[test]
     fn write_four_steps_then_play_reaches_voice() {

@@ -166,6 +166,37 @@ fn midi_clock_edges_start_stop_continue_and_triplets() {
     }
 }
 #[test]
+fn midi_clock_tempo_is_measured_despite_jitter() {
+    let mut c = StepClock::new();
+    c.prepare(48_000.0).unwrap();
+    c.set_source(ClockSource::Midi);
+    assert_eq!(c.tempo(), 120.0);
+    c.midi(midi(0xfa));
+    // 48 kHz pulses at 100 and then 140 BPM, each up to 40 samples late.
+    for bpm in [100.0, 140.0] {
+        let interval = 48_000.0 * 60.0 / (24.0 * bpm);
+        let (mut changes, mut last) = (0, 0.0);
+        let mut next = 0;
+        for sample in 0..(200.0 * interval) as usize {
+            if sample == (next as f64 * interval) as usize + next * 7919 % 41 {
+                c.midi(midi(0xf8));
+                next += 1;
+                if next > 100 && c.tempo() != last {
+                    changes += 1;
+                    last = c.tempo();
+                }
+            }
+            c.tick();
+        }
+        assert!(
+            (c.tempo() - bpm).abs() < 0.015 * bpm,
+            "{bpm}: {}",
+            c.tempo()
+        );
+        assert!(changes <= 4, "{bpm}: {changes}");
+    }
+}
+#[test]
 fn midi_gate_release_is_on_third_clock_for_straight_notes() {
     let mut s = Sequencer::default();
     s.clock.set_source(ClockSource::Midi);
