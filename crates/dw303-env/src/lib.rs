@@ -320,6 +320,8 @@ struct Circuit {
     output_g: [f64; 2],
     output_inverse: [f64; 3],
     fixed: Fixed,
+    /// Extension: the stage's modification control; one is unmodified.
+    scale: f64,
 }
 impl Circuit {
     fn new(c: Components) -> Self {
@@ -336,9 +338,15 @@ impl Circuit {
             output_g: [0.0; 2],
             output_inverse: [0.0; 3],
             fixed: Fixed::new(c),
+            scale: 1.0,
         };
         s.cache_inputs();
         s
+    }
+    fn set_scale(&mut self, scale: f64) {
+        if scale.is_finite() && scale > 0.0 {
+            self.scale = scale;
+        }
     }
     fn cache_inputs(&mut self) {
         self.input_g = [
@@ -479,6 +487,11 @@ pub struct Meg {
 }
 impl Meg {
     lifecycle!(capacitor = |s: &Circuit| s.c.diode_drop + 2.0 * s.c.meg_discharge_drop);
+    /// Extension: multiply R138 while accent shorts VR6, and so the accented decay.
+    /// One is the unmodified circuit; invalid scales are ignored.
+    pub fn set_accent_decay_scale(&mut self, scale: f64) {
+        self.circuit.set_scale(scale);
+    }
     /// Buffered ENV_OUT voltage; DECAY is the VR6 rotation and accent shorts VR6.
     /// D26–D28 are a fixed-drop clamp in this device reduction.
     pub fn tick(&mut self, pulse: f64, accent: bool, decay: f64) -> f64 {
@@ -490,7 +503,11 @@ impl Meg {
         let decay = self.circuit.knob(decay);
         let track = track_fraction(self.circuit.c.vr6_taper, decay);
         let c = self.circuit.c;
-        let r = c.r138 + if accent { 0.0 } else { track * c.vr6 };
+        let r = if accent {
+            c.r138 * self.circuit.scale
+        } else {
+            c.r138 + track * c.vr6
+        };
         let floor = c.diode_drop + 2.0 * c.meg_discharge_drop;
         let source = pulse - c.diode_drop;
         let (target, tau, slot) = if source > self.capacitor {
@@ -598,6 +615,13 @@ impl AccentSweep {
         capacitor = |s: &Circuit| s.reference(),
         network = |_: &Circuit| None
     );
+    /// Extension: multiply the wiper's swing around VQ9, the part of the accent that
+    /// reaches the cutoff. One is the unmodified circuit; invalid depths are ignored.
+    pub fn set_depth(&mut self, depth: f64) {
+        if depth.is_finite() && depth >= 0.0 {
+            self.circuit.scale = depth;
+        }
+    }
     /// Gang B moves from terminal 1 (direct) toward terminal 3 (C13) as RES rises.
     /// VERIFY: gang direction correlation is an open item in the transcription.
     /// The R72 load is reduced against stiff VQ9 through R71.
@@ -642,7 +666,7 @@ impl AccentSweep {
             self.circuit
                 .rc(0, self.capacitor, reference, remaining, n.off_tau)
         };
-        if n.rb == 0.0 {
+        let wiper = if n.rb == 0.0 {
             self.capacitor
         } else if conducting {
             source * n.wiper_source
@@ -650,6 +674,11 @@ impl AccentSweep {
                 + self.capacitor * n.wiper_capacitor
         } else {
             reference + (self.capacitor - reference) * n.off_fraction
+        };
+        if self.circuit.scale == 1.0 {
+            wiper
+        } else {
+            reference + (wiper - reference) * self.circuit.scale
         }
     }
     /// C13 positive-plate voltage, including its VQ9-related rest offset.
@@ -890,6 +919,11 @@ impl Veg {
     pub fn set_gate(&mut self, gate: bool) {
         self.gate = gate;
     }
+    /// Extension: multiply R123, and so the time C42 takes to recharge. One is the
+    /// unmodified circuit; invalid scales are ignored.
+    pub fn set_decay_scale(&mut self, scale: f64) {
+        self.circuit.set_scale(scale);
+    }
     /// Discharge C42 on a positive TRIG pulse; return Q31 collector amperes.
     /// C42 otherwise recharges through R123, irrespective of the gate state.
     /// VERIFY: Q36 uses a fixed-beta saturation reduction and the preceding
@@ -901,6 +935,7 @@ impl Veg {
             .max(0.0)
             .min(self.circuit.c.supply);
         let c = self.circuit.c;
+        let r123 = c.r123 * self.circuit.scale;
         let source = (pulse - c.diode_drop).max(0.0);
         let base_r = c.r130 * (c.beta + 1.0);
         if source > self.base {
@@ -918,15 +953,15 @@ impl Veg {
         let rdis = c.r130 + c.r132;
         let target = c.saturation.max(self.capacitor - available * rdis);
         if available > 1e-12 && self.capacitor > c.saturation {
-            let r = parallel(c.r123, rdis);
-            let v = (target / rdis + c.supply / c.r123) * r;
+            let r = parallel(r123, rdis);
+            let v = (target / rdis + c.supply / r123) * r;
             self.capacitor = self
                 .circuit
                 .rc(2, self.capacitor, v, self.circuit.dt, r * c.c42);
         } else {
             self.capacitor =
                 self.circuit
-                    .rc(3, self.capacitor, c.supply, self.circuit.dt, c.r123 * c.c42);
+                    .rc(3, self.capacitor, c.supply, self.circuit.dt, r123 * c.c42);
         }
         // A PNP delivers base current into C42 in addition to R123's current.
         // Use the previous circuit sample as a bounded explicit current source;

@@ -123,6 +123,20 @@ impl OutputStage { pub fn tick(&mut self, vca: f64, volume: f64, mix_in: f64) ->
 
 All stages also provide `new(Components)`, `prepare(rate)` and `reset()`.
 
+## Modification controls (extensions)
+
+Four fixed values can be scaled while running, as hardware modifications do. The
+scale is a multiplier: 1 is the unmodified circuit, bit for bit, and is the default.
+`reset()` and `prepare()` keep it. A scale that is not finite and positive (for the
+depth: not finite and at least 0) is ignored.
+
+```rust
+impl PitchCv { pub fn set_slide_scale(&mut self, scale: f64); }     // slide resistance, so the C35 time constant
+impl Meg { pub fn set_accent_decay_scale(&mut self, scale: f64); }  // R138 while accent shorts VR6
+impl Veg { pub fn set_decay_scale(&mut self, scale: f64); }         // R123, the C42 recharge
+impl AccentSweep { pub fn set_depth(&mut self, depth: f64); }       // wiper swing around VQ9
+```
+
 ## Shared error type
 
 Each crate defines its own:

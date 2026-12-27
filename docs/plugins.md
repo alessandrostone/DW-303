@@ -25,7 +25,7 @@ their own identities, so they install beside the official DW-303. The CLAP
 plug-in and standalone app still use the DW-303 name and identity, and the
 scripts in `installer/` still expect the DW-303 bundle names.
 
-Every format has stereo output, MIDI note input, the twenty-four parameters with
+Every format has stereo output, MIDI note input, the thirty parameters with
 the CLAP parameter IDs, host transport for SYNC = Host, the full panel editor
 and the CLAP state record, so a session's pattern memory moves between
 formats. AU, VST3 and AAX report panel and sequencer changes (for example

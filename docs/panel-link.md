@@ -110,11 +110,7 @@ panel button still activate that button. Tooltips show each key.
 In a plugin host, the panel must have keyboard focus, and hosts may keep keys
 such as Space for their own transport.
 
-The old HTML target IDs were misplaced relative to the artwork. JS preserves
-DOM IDs and coordinates but maps `function` to CLEAR, `key-down` to FUNCTION,
-`clear` to TIME MODE, `time-mode` to BACK, and `key-up/key-accent/key-slide/key-back`
-to DOWN/UP/ACCENT/SLIDE. It corrects runtime accessible labels. Parameter 8 TEMPO
-binds to the left rotary target `param-7`; parameter 7 VOLUME to right `param-8`.
+The page's button IDs are the engine's button names.
 
 Every physical lamp is present in snapshots:
 

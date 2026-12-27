@@ -42,6 +42,12 @@ static NAMES: [&CStr; params::COUNT] = [
     c"Saturator Mix",
     c"Distortion Drive",
     c"Distortion Tone",
+    c"Slide Time",
+    c"Accent Decay",
+    c"Amp Decay",
+    c"Gate Length",
+    c"Accent Sweep",
+    c"Panel Theme",
 ];
 
 #[unsafe(no_mangle)]
