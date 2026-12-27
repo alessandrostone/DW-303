@@ -451,7 +451,7 @@ mod tests {
             r#"{"type":"panel","action":"lengthen","value":1}"#,
             r#"{"type":"panel","action":"random-setting","key":"density"}"#,
             r#"{"type":"panel","action":"random-setting","key":"density","value":101}"#,
-            r#"{"type":"panel","action":"random-setting","key":"scale","value":8}"#,
+            r#"{"type":"panel","action":"random-setting","key":"scale","value":21}"#,
             r#"{"type":"panel","action":"random-setting","key":"tempo","value":1}"#,
         ] {
             assert!(parse_panel(text).is_err());

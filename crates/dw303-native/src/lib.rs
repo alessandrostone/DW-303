@@ -336,13 +336,14 @@ impl Dw303 {
         self.shared.set(index, value)
     }
     pub fn save(&self) -> Option<Vec<u8>> {
-        state::encode(self.shared.values(), &self.shared.link.memory())
+        let link = &self.shared.link;
+        state::encode(self.shared.values(), &link.memory(), link.random_settings())
     }
     pub fn load(&self, bytes: &[u8]) -> bool {
-        let Some((values, memory)) = state::decode(bytes) else {
+        let Some((values, memory, random)) = state::decode(bytes) else {
             return false;
         };
-        self.shared.link.load_memory(memory);
+        self.shared.link.load_session(memory, random);
         self.shared.restore(values);
         true
     }
@@ -462,7 +463,8 @@ mod tests {
         other.set_value(1, 0.25);
         let mut memory = dw303_engine::factory_memory();
         memory.bank.patterns[3].steps[1].pitch = 7;
-        other.shared.link.load_memory(memory.clone());
+        let random = dw303_engine::link::RandomSettings::from_bytes([20, 9, 60, 5, 40, 30, 20, 10]);
+        other.shared.link.load_session(memory.clone(), random);
         let bytes = other.save().unwrap();
         assert!(dsp.load(&bytes));
         assert!(!dsp.load(&bytes[1..]));
@@ -470,6 +472,7 @@ mod tests {
         assert_eq!(dsp.engine.parameters().values()[1], 0.25);
         assert_eq!(dsp.engine.parameters().values()[7], 120.0);
         assert_eq!(dsp.shared.link.memory(), memory);
+        assert_eq!(dsp.shared.link.random_settings(), random);
     }
 
     #[test]

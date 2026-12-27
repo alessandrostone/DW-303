@@ -738,7 +738,10 @@ fn random_settings_shape_the_pattern_across_their_range() {
         })
     };
     // Every scale and key stays in range, uses all its notes and no others.
-    let sizes = [5, 6, 7, 7, 7, 7, 7, 12];
+    let sizes = [
+        5, 6, 7, 7, 7, 7, 7, 12, 7, 7, 7, 7, 7, 5, 7, 7, 7, 5, 5, 6, 8,
+    ];
+    assert_eq!(sizes.len(), usize::from(R::Scale.maximum()) + 1);
     for (scale, size) in sizes.into_iter().enumerate() {
         for key in 0..12 {
             let mut seen = [false; 12];

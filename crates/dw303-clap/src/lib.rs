@@ -387,7 +387,8 @@ impl PluginMainThreadParams for Dw303Main<'_> {
 impl PluginStateImpl for Dw303Main<'_> {
     fn save(&self, output: &mut clack_plugin::stream::OutputStream) -> Result<(), PluginError> {
         let values = core::array::from_fn(|i| self.shared.value(i));
-        let bytes = state::encode(values, &self.shared.link.memory())
+        let link = &self.shared.link;
+        let bytes = state::encode(values, &link.memory(), link.random_settings())
             .ok_or(PluginError::Message("state encode"))?;
         output.write_all(&bytes)?;
         Ok(())
@@ -397,9 +398,9 @@ impl PluginStateImpl for Dw303Main<'_> {
         input
             .take(state::MAXIMUM_BYTES as u64)
             .read_to_end(&mut bytes)?;
-        let (values, memory) =
+        let (values, memory, random) =
             state::decode(&bytes).ok_or(PluginError::Message("invalid DW-303 state"))?;
-        self.shared.link.load_memory(memory);
+        self.shared.link.load_session(memory, random);
         self.shared.restore_values(values);
         self.host.request_process();
         if let Some(params) = self.host.get_extension::<HostParams>() {
@@ -594,8 +595,11 @@ mod tests {
         }
         let values = core::array::from_fn(|i| shared.value(i));
         let memory = Memory::default();
-        let bytes = state::encode(values, &memory).unwrap();
-        assert_eq!(state::decode(&bytes).unwrap(), (values, memory));
+        let bytes = state::encode(values, &memory, Default::default()).unwrap();
+        assert_eq!(
+            state::decode(&bytes).unwrap(),
+            (values, memory, Default::default())
+        );
     }
     #[test]
     fn invalid_edits_leave_queue_and_parameters_unchanged() {

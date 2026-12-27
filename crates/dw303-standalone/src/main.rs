@@ -40,10 +40,10 @@ impl Host {
         let mut warning = None;
         if !fixture {
             match state::read(&state::path()?) {
-                Ok((v, m)) => {
+                Ok((v, m, r)) => {
                     values = v;
                     values[11] = 0.;
-                    link.load_memory(m)
+                    link.load_session(m, r)
                 }
                 Err(e) => {
                     if !e
@@ -495,7 +495,13 @@ fn main() -> Result<()> {
     host.borrow_mut().stop()?;
     if !fixture {
         let h = host.borrow();
-        state::write(&state::path()?, h.shared.values(), &h.shared.link.memory())?
+        let link = &h.shared.link;
+        state::write(
+            &state::path()?,
+            h.shared.values(),
+            &link.memory(),
+            link.random_settings(),
+        )?
     }
     drop(editor);
     drop(window);
@@ -512,7 +518,7 @@ mod tests {
         memory.bank.patterns[index].length = 5;
         memory.bank.patterns[index].triplet = true;
         memory.bank.patterns[index].time = [dw303_sequencer::Time::Note; 16];
-        h.shared.link.load_memory(memory);
+        h.shared.link.load_session(memory, Default::default());
         h.handle(r#"{"type":"panel","action":"mode","value":3}"#)
             .unwrap();
         h.handle(r#"{"type":"panel","action":"pattern-group","value":6}"#)
