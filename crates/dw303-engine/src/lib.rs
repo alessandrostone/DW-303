@@ -159,8 +159,14 @@ impl Dw303Engine {
             saturator_mix: v(params::SATURATOR_MIX),
             distortion_drive: v(params::DISTORTION_DRIVE),
             distortion_tone: v(params::DISTORTION_TONE),
+            slide_time: v(params::SLIDE_TIME),
+            accent_decay: v(params::ACCENT_DECAY),
+            amp_decay: v(params::AMP_DECAY),
+            accent_sweep: v(params::ACCENT_SWEEP),
             square: v(params::WAVEFORM) >= 0.5,
         });
+        self.sequencer
+            .set_gate_fraction(params::gate_fraction(v(params::GATE_LENGTH)));
         for (lfo, (rate, amount)) in self.lfos.iter_mut().zip(params::LFOS) {
             lfo.set(params::lfo_hertz(v(rate)), v(amount));
         }
@@ -511,6 +517,39 @@ mod tests {
             (params::VOLUME, 1.0),
         ]);
         assert!(loudest.iter().all(|s| s.abs() < 1.0), "no digital clipping");
+    }
+    #[test]
+    fn gate_length_sets_how_much_of_a_step_sounds() {
+        assert_eq!(params::gate_fraction(0.5), 0.5);
+        for (knob, expected) in [(0.0, 0.05), (0.5, 0.5), (1.0, 0.95)] {
+            let mut engine = Dw303Engine::new();
+            let config =
+                ProcessConfig::new(48000.0, 256, 16, AudioLayout::MONO_INSTRUMENT).unwrap();
+            engine.prepare(config).unwrap();
+            engine.set_pattern(Pattern {
+                time: [Time::Note; 16],
+                ..Pattern::default()
+            });
+            for (id, value) in [
+                (params::SYNC_MODE, 0.0),
+                (params::GATE_LENGTH, knob),
+                (params::RUN, 1.0),
+            ] {
+                engine.apply(EventData::ParameterValue { id, value });
+            }
+            let mut open = 0;
+            for _ in 0..48_000 {
+                let mut buffer = [0f32; 1];
+                let mut outputs = [&mut buffer[..]];
+                let audio = AudioBuffer::separate(&[], &mut outputs, 1).unwrap();
+                let mut block = ProcessBlock::new(audio, &[], Transport::default());
+                engine.process(&mut block);
+                open += u32::from(engine.last_command().gate);
+            }
+            // Eight sixteenths at 120 BPM.
+            let fraction = f64::from(open) / 48_000.0;
+            assert!((fraction - expected).abs() < 0.01, "{knob}: {fraction}");
+        }
     }
     #[test]
     fn reactivation_keeps_published_memory_and_preview_edges_trigger() {

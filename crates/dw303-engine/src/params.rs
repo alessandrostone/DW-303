@@ -33,7 +33,18 @@ pub const SATURATOR_MIX: ParameterId = ParameterId(22);
 pub const DISTORTION_DRIVE: ParameterId = ParameterId(23);
 pub const DISTORTION_TONE: ParameterId = ParameterId(24);
 
-pub const COUNT: usize = 24;
+/// DW-303 extensions: values the TB-303 fixes. The centre is the original.
+pub const SLIDE_TIME: ParameterId = ParameterId(25);
+pub const ACCENT_DECAY: ParameterId = ParameterId(26);
+pub const AMP_DECAY: ParameterId = ParameterId(27);
+pub const GATE_LENGTH: ParameterId = ParameterId(28);
+pub const ACCENT_SWEEP: ParameterId = ParameterId(29);
+
+/// The panel's colours, 0 = Acid (light), 1 = Night. It never reaches the sound;
+/// it is a parameter so that every format stores it with the session.
+pub const PANEL_THEME: ParameterId = ParameterId(30);
+
+pub const COUNT: usize = 30;
 
 /// Knobs are panel rotation fractions (0 = fully counter-clockwise); the
 /// circuit crates apply the pot tapers themselves.
@@ -119,7 +130,25 @@ pub static DESCRIPTORS: [ParameterDescriptor<'static>; COUNT] = [
     knob(SATURATOR_MIX, "Saturator Mix", 1.0),
     knob(DISTORTION_DRIVE, "Distortion Drive", 0.0),
     knob(DISTORTION_TONE, "Distortion Tone", 0.5),
+    knob(SLIDE_TIME, "Slide Time", 0.5),
+    knob(ACCENT_DECAY, "Accent Decay", 0.5),
+    knob(AMP_DECAY, "Amp Decay", 0.5),
+    knob(GATE_LENGTH, "Gate Length", 0.5),
+    knob(ACCENT_SWEEP, "Accent Sweep", 0.5),
+    ParameterDescriptor {
+        id: PANEL_THEME,
+        name: "Panel Theme",
+        unit: "",
+        range: range(0.0, 1.0, Some(1)),
+        default: 0.0,
+        automatable: false,
+    },
 ];
+
+/// Part of a step a note sounds for: 5 % to 95 %, and exactly half at centre.
+pub fn gate_fraction(rotation: f64) -> f64 {
+    0.5 + 0.9 * (rotation - 0.5)
+}
 
 /// Whether a parameter is an LFO Rate, which displays in Hz.
 pub fn is_lfo_rate(id: ParameterId) -> bool {

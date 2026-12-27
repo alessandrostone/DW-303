@@ -75,6 +75,13 @@ impl Sequencer {
             ),
         }
     }
+    /// Extension: set the part of a step an unslid note sounds for. Invalid
+    /// fractions are ignored.
+    pub fn set_gate_fraction(&mut self, fraction: f64) {
+        if (0.0..=1.0).contains(&fraction) {
+            self.timing.gate_fraction = fraction;
+        }
+    }
     /// Prepare timing at the circuit/engine sample rate.
     pub fn prepare(&mut self, rate: f64) -> Result<(), StageError> {
         self.clock.prepare(rate)?;

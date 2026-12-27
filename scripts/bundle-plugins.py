@@ -100,6 +100,8 @@ def third_party(sdk: pathlib.Path, triple: str) -> str:
     for title, path in licences:
         if (sdk / path).exists():
             sections.append(f"{title}\n\n{(sdk / path).read_text(errors='replace').strip()}")
+    sections.append("Barlow Condensed (panel lettering)\n\n"
+                    + (ROOT / "editor/fonts/OFL.txt").read_text(encoding="utf-8").strip())
     if "apple" in triple:
         sections.append("Avid AAX SDK\n\nUsed under the terms of the GNU General Public License v3, as offered in the SDK headers.")
     return ("\n\n" + "=" * 78 + "\n\n").join(sections) + "\n"
