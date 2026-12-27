@@ -6,13 +6,8 @@ The default `native-editor` feature embeds a Cocoa WebKit view using
 Only Cocoa embedded views are advertised. Creation, attachment, resizing and
 teardown follow RAVET's gain-clap owner/callback implementation.
 
-The panel uses the original `media/DW-303_UI.svg` geometry, gradients and outlined
-lettering, including all 37 original SVG filters (section drop shadows and
-button/key bevels). They were restored on 2026-10-12 after the first build had
-stripped them. The ten dark knob discs are kept. Each knob control is
-transparent, the same size as its disc, and draws only the rotating grip and
-pointer inside the disc, so the original bezel ring stays visible. TEMPO is `param-8` (left) and VOLUME is `param-7`
-(right). The first build had them swapped. The assembled page, including RAVET controls and
+The page is the STONAE 303 panel, drawn from scratch: it contains none of the
+DW-303 artwork in `media/`. The assembled page, including RAVET controls and
 styles, remains below the 1 MiB inline limit. No remote resources load.
 Default size is 1227×589 logical points; width ranges from 818 to 2045 and height
 is rounded from the 1636:785 aspect ratio (393–981 points). The design canvas
@@ -30,10 +25,12 @@ bounded and idempotent, including rounded endpoint sizes.
 | 10 | Sync | 0 Internal, 1 Host, 2 MIDI clock |
 | 11 | Quality | 0 Economy, 1 Full |
 | 12 | Run / Stop | 0 stopped, 1 running |
+| 13–29 | LFO, drive and modification knobs, below | 0–1 rotation |
+| 30 | Panel Theme | 0 Acid (light), 1 Night; not automatable |
 
 Parameter metadata and defaults come from the engine schema. Circuit taper
-remains in the circuit crates. Knobs use `RavetControls.Knob`, with its `--angle`
-scaled from the framework's 270° to 300° visual travel. Vertical drag, Shift fine
+remains in the circuit crates. Knobs use `RavetControls.Knob`, and the page
+draws 300° of travel. Vertical drag, Shift fine
 drag, double-click default and keyboard navigation are framework interactions.
 A capture listener maps Alt to Shift for fine drag; wheel commits use the same
 knob transport, with Shift/Alt ten times finer. All knobs have ARIA labels and
@@ -85,7 +82,7 @@ Button objects require exactly four fields; selector and `randomize` objects
 exactly three; `random-setting` four; `undo-randomize`, `random-reset`,
 `shorten` and `lengthen` two. The
 `randomize` value is a seed, 0..65535. Its Randomize (R) and Undo (Shift+R)
-buttons sit below the artwork and are disabled in the track modes. Settings…
+buttons sit in the bottom bar and are disabled in the track modes. Settings…
 opens the generator settings, which snapshots report under `random`; a slider
 posts once, when released. Length − and + change the selected pattern by one
 step per click; snapshots report the result as `selection.length`. See [sequencer.md](sequencer.md) for their ranges.
@@ -101,9 +98,8 @@ assistive-technology click activation submit distinct physical edges. RUN/STOP
 submits a panel edge, and RUN parameter 12 reflects the clock through CLAP's
 existing parameter refresh. MODE and PATT.GROUP remain local rotary controls,
 never CLAP parameter IDs 100/101. Snapshot selection drives their values and
-mode/group/section/pattern/step status text. The supplied artwork's mismatched
-hit-target semantic labels and Tempo/Volume bindings are corrected in JS;
-layout and CSS are unchanged.
+mode/group/section/pattern/step status text. The numbers and
+words around both rotary controls can also be clicked.
 
 Snapshots include all 21 physical lamps with values 0=off, 1=on, 2=blink.
 The page uses a shared 2.5 Hz blink phase. `selection` includes zero-based mode,
@@ -138,8 +134,7 @@ synchronised to tempo or RUN.
 Snapshots carry the phases as `lfo`, an array of 0..1 or null while that Amount is
 zero. The lamps advance them on animation frames between snapshots: brightness is
 the triangle, scaled by the square root of Amount. They go dark when snapshots stop
-changing, for example when audio stops. The LFOs take the logo's place in the
-artwork; the logo is moved by a `transform`, and SYNC and QUALITY sit below.
+changing, for example when audio stops.
 
 ## Saturator and distortion (DW-303 extensions)
 
@@ -154,11 +149,10 @@ measurement and do not model a circuit (`crates/dw303-voice/src/drive.rs`).
 
 Makeup gain follows Drive, so it changes the sound much more than the level. At
 the default Drive of zero the output is identical to a build without the effects.
-VOLUME and the LFO columns moved left to make room.
 
 ## Modification knobs (DW-303 extensions)
 
-Five values the TB-303 fixes, in the top left corner (parameters 25 to 29). The
+Five values the TB-303 fixes, in the CIRCUIT section (parameters 25 to 29). The
 centre, where a double-click returns, is the original circuit bit for bit.
 
 | Knob | Scales | Range (centre) |
@@ -170,74 +164,28 @@ centre, where a double-click returns, is the original circuit bit for bit.
 | Acc Sweep | accent swing reaching the cutoff | 0 to 200 % (100 %) |
 
 The times are the model's fitted component values. Gate affects patterns, not
-MIDI keys. The interfaces are in `docs/circuit/contracts.md`. The DJW logo made
-room for the knobs, and the RAVET logo moved beside the product logo.
+MIDI keys. The interfaces are in `docs/circuit/contracts.md`.
 
 ## Repaint cost
 
-The artwork's SVG filters make any repaint over it expensive. Elements that change
-often while playing (`#status`, `#random-settings`) therefore have their own layer
-(`will-change:transform`), and snapshots must not rewrite unchanged text: in WebKit
-even equal text repaints. Measured on macOS with 20 snapshots a second and a
-moving step: the status layer cut the WebKit GPU process from 82% to 27% of a core.
+The page has no SVG filters: they make every repaint expensive, so glows are
+gradients. Elements that change often while playing (`#status`,
+`#random-settings`, the LFO lamps) have their own layer (`will-change`), and
+snapshots must not rewrite unchanged text or attributes: in WebKit even equal text
+repaints.
 
-## Knob and switch artwork (2026-10-13)
+## Artwork and themes
 
-The panel's dark knob discs are replaced by the owner's artwork in `media/`:
-
-| Artwork | Controls |
-|---|---|
-| `Small_Knob.svg` | Tuning to Accent |
-| `Large_Knob.svg` | Tempo and Volume |
-| `Rotary_Switch.svg` | Patt. Group and Mode |
-
-Each file is embedded once in the page as an SVG `<symbol>`, with its own filter
-IDs. Each control renders `<svg class="face"><use href="#sym-…"/></svg>`,
-rotated by the control's `--angle`; the pointer at 12 o'clock is the centre
-position. The page holds 43 filters: 37 from the panel plus 6 from the
-artwork. The WebKit probe and the CLAP page test both check that count.
-
-The rotary switches are inlined, one copy per switch with unique IDs, rather
-than shared symbols. The base circle stays still. The bar and pointer rotate
-inside the drop-shadow and inner-shadow filters, so the light direction stays
-fixed: the shadow is always cast down and to the right. The filter regions are
-widened to cover the whole switch, so the rotated bar is never clipped. Knobs
-still rotate as a whole, which is fine for their small, symmetric shadows.
-
-### Panel v2 (2026-10-13)
-
-The page is rebuilt from the owner's updated `media/DW-303_UI.svg`, which adds
-scale ticks, the TRACK / PATT. GROUP and MODE legends, and SLOW/FAST and OFF/MAX
-labels. It has 47 filters; the page as a whole has 55.
-
-- **LEDs:** all 21 LED IDs are reapplied by position.
-- **Holes and sizing:** the dark knob holes are kept. The knobs and switches
-  are drawn at their natural size inside them, so a dark ring shows:
-  - small knobs: 80×82 in an 82 px hole;
-  - large knobs: 109 in a 113.7 px hole;
-  - switches: 108 in a 113.7 px hole.
-- **Switch detents:** the switches point at the measured angles of the legend
-  dots (clockwise from 12 o'clock):
-  - Patt. Group 1–7: −105.2, −72.4, −42.3, −12.0, 16.9, 46.3, 75.3;
-  - Mode (Track Write, Track Play, Pattern Play, Pattern Write): 45.7, 75.5,
-    104.1, 132.8.
-- **Buttons:** every button control draws a 2 px dark outline
-  (`box-shadow: 0 0 0 2px #231b1c`). The controls align exactly with the
-  button shapes in the SVG.
-
-### Knob cap shading
-
-The 'D'-shaped cap segment of each knob is the `#C8C6C6` path starting
-`M39.6124 8C` in the small knob and `M54.1758 9C` in the large one. Its fill is
-`var(--cap, #C8C6C6)`, which inherits through `<use>`.
-
-Each knob's paint hook sets `--cap` by linear interpolation in sRGB, with
-`t = |2·position − 1|`:
-
-| Knob position | Cap colour |
-|---|---|
-| Centre (5/10) | `#C8C6C6` |
-| Either end (0/10, 10/10) | `#8C8C8C` |
-
-TEMPO computes its position over 40–300 BPM. The WebKit probe checks the
-centre colour.
+- **Static artwork** is one SVG, `#art`: decks, sections, logo and legends.
+  Controls and lamps are HTML elements above it, in the same 1636×785 units.
+- **Themes:** the colours are CSS variables on `#panel`; `data-theme="night"`
+  replaces some of them. The NIGHT switch is parameter 30, so each session keeps its
+  theme. Gradients must stay inside `#panel`, or they cannot see the variables.
+- **Knobs** share two symbols, `knob-large` and `knob-small`. Painting a knob sets
+  `--turn` (pointer angle) and `--from` and `--length` (the lit arc, in percent of
+  travel). Tuning and the CIRCUIT knobs light from the centre.
+- **Lettering** is Barlow Condensed (SIL Open Font License, `editor/fonts/OFL.txt`),
+  embedded as three WOFF2 subsets: printable ASCII plus `·−…–` in two weights, and
+  only the letters of the logo in the third. Other characters fall back to a system
+  font.
+- **Button and lamp IDs** are the names in the wire protocol.

@@ -40,7 +40,11 @@ pub const AMP_DECAY: ParameterId = ParameterId(27);
 pub const GATE_LENGTH: ParameterId = ParameterId(28);
 pub const ACCENT_SWEEP: ParameterId = ParameterId(29);
 
-pub const COUNT: usize = 29;
+/// The panel's colours, 0 = Acid (light), 1 = Night. It never reaches the sound;
+/// it is a parameter so that every format stores it with the session.
+pub const PANEL_THEME: ParameterId = ParameterId(30);
+
+pub const COUNT: usize = 30;
 
 /// Knobs are panel rotation fractions (0 = fully counter-clockwise); the
 /// circuit crates apply the pot tapers themselves.
@@ -131,6 +135,14 @@ pub static DESCRIPTORS: [ParameterDescriptor<'static>; COUNT] = [
     knob(AMP_DECAY, "Amp Decay", 0.5),
     knob(GATE_LENGTH, "Gate Length", 0.5),
     knob(ACCENT_SWEEP, "Accent Sweep", 0.5),
+    ParameterDescriptor {
+        id: PANEL_THEME,
+        name: "Panel Theme",
+        unit: "",
+        range: range(0.0, 1.0, Some(1)),
+        default: 0.0,
+        automatable: false,
+    },
 ];
 
 /// Part of a step a note sounds for: 5 % to 95 %, and exactly half at centre.

@@ -23,13 +23,13 @@ function edge(id){nodes.get(id).emit('pointerdown');nodes.get(id).emit('pointeru
 function actions(){return messages.splice(0).map(m=>[m.action,m.key,m.edge,m.value]);}
 edge('run-stop');assert.deepStrictEqual(actions(),[['button','run-stop','press',undefined],['button','run-stop','release',undefined]]);
 nodes.get('key-c').emit('keydown',{key:'Enter'});nodes.get('key-c').emit('keyup',{key:'Enter'});assert.deepStrictEqual(actions().map(a=>a.slice(0,3)),[['button','key-c','press'],['button','key-c','release']]);
-edge('function');assert.equal(actions()[0][1],'clear');edge('clear');assert.equal(actions()[0][1],'time-mode');edge('time-mode');assert.equal(actions()[0][1],'key-back');
-evaluate('editMode=0');edge('key-slide');assert.deepStrictEqual(actions()[0],['section',undefined,undefined,0]);edge('key-back');assert.deepStrictEqual(actions()[0],['section',undefined,undefined,1]);
-nodes.get('key-down').emit('pointerdown');edge('key-up');edge('key-accent');nodes.get('key-down').emit('pointerup');assert.deepStrictEqual(actions().map(a=>a[1]),['function','key-step','key-step','key-triplet','key-triplet','function']);
+edge('clear');assert.equal(actions()[0][1],'clear');edge('time-mode');assert.equal(actions()[0][1],'time-mode');edge('key-back');assert.equal(actions()[0][1],'key-back');
+evaluate('editMode=0');edge('key-accent');assert.deepStrictEqual(actions()[0],['section',undefined,undefined,0]);edge('key-slide');assert.deepStrictEqual(actions()[0],['section',undefined,undefined,1]);
+nodes.get('function').emit('pointerdown');edge('key-down');edge('key-up');nodes.get('function').emit('pointerup');assert.deepStrictEqual(actions().map(a=>a[1]),['function','key-step','key-step','key-triplet','key-triplet','function']);
 // Shift-click latches: pattern key held across a CLEAR click, released by clicking it again.
-nodes.get('key-c').emit('pointerdown',{shiftKey:true});nodes.get('key-c').emit('pointerup');nodes.get('key-c').emit('blur');edge('function');edge('key-c');assert.deepStrictEqual(actions().map(a=>a.slice(1,3)),[['key-c','press'],['clear','press'],['clear','release'],['key-c','release']]);
-evaluate('selection={pattern:3};editMode=0');nodes.get('function').emit('pointerdown',{shiftKey:true});nodes.get('function').emit('pointerup');assert.deepStrictEqual(actions().map(a=>a.slice(1,3)),[['key-e','press'],['clear','press'],['clear','release'],['key-e','release']]);evaluate('selection=null');
-nodes.get('key-down').emit('pointerdown',{shiftKey:true});edge('key-up');edge('key-up');edge('key-down');assert.deepStrictEqual(actions().map(a=>a.slice(1,3)),[['function','press'],['key-step','press'],['key-step','release'],['key-step','press'],['key-step','release'],['function','release']]);
+nodes.get('key-c').emit('pointerdown',{shiftKey:true});nodes.get('key-c').emit('pointerup');nodes.get('key-c').emit('blur');edge('clear');edge('key-c');assert.deepStrictEqual(actions().map(a=>a.slice(1,3)),[['key-c','press'],['clear','press'],['clear','release'],['key-c','release']]);
+evaluate('selection={pattern:3};editMode=0');nodes.get('clear').emit('pointerdown',{shiftKey:true});nodes.get('clear').emit('pointerup');assert.deepStrictEqual(actions().map(a=>a.slice(1,3)),[['key-e','press'],['clear','press'],['clear','release'],['key-e','release']]);evaluate('selection=null');
+nodes.get('function').emit('pointerdown',{shiftKey:true});edge('key-down');edge('key-down');edge('function');assert.deepStrictEqual(actions().map(a=>a.slice(1,3)),[['function','press'],['key-step','press'],['key-step','release'],['key-step','press'],['key-step','release'],['function','release']]);
 nodes.get('key-c').emit('pointerdown');nodes.get('key-c').emit('pointercancel');nodes.get('key-c').emit('lostpointercapture');assert.equal(actions().length,2);
 for(const [name,count] of [['mode',4],['pattern-group',7]]){evaluate(`selectors.get('${name}').paint(${count-1})`);for(let value=0;value<count;value++){evaluate(`selectors.get('${name}').commit(${value})`);assert.deepStrictEqual(actions()[0],[name,undefined,undefined,value]);}}
 // Dragging within one detent must not resend the position: each post is a switch turn that stops and resets.
@@ -39,18 +39,18 @@ evaluate('window.ravetUpdate({params:{12:1},leds:{run:1,"step-1":2},selection:{m
 for(const [i,key] of ['key-c','key-d','key-e','key-f','key-g','key-a','key-b','key-c-up'].entries()){
   evaluate(`window.ravetUpdate({selection:{mode:3,editMode:0,group:3,track:6,section:"A",pattern:${i+1},step:1}})`);
   assert(nodes.get('status').textContent.includes(`Pattern Write · IVA pattern ${i+1} · step 1`));
-  const clear=nodes.get('function');clear.emit('pointerdown',{shiftKey:true});clear.emit('pointerup',{shiftKey:true});clear.emit('lostpointercapture');clear.emit('click',{detail:1,shiftKey:true});
+  const clear=nodes.get('clear');clear.emit('pointerdown',{shiftKey:true});clear.emit('pointerup',{shiftKey:true});clear.emit('lostpointercapture');clear.emit('click',{detail:1,shiftKey:true});
   assert.deepStrictEqual(messages.splice(0).map(m=>JSON.parse(JSON.stringify(m))),[['press',key],['press','clear'],['release','clear'],['release',key]].map(([edge,key])=>({action:'button',key,edge,type:'panel'})));
   assert.equal(evaluate('held.size'),0);assert.equal(evaluate('latched.size'),0);
 }
 // Pattern Write submode buttons lock during RUN; local routing must agree with the editor.
 for(const editMode of [0,1,2]){
   evaluate(`window.ravetUpdate({params:{12:1},selection:{mode:3,editMode:${editMode},group:3,track:6,section:"A",pattern:1,step:1}})`);
-  for(const id of ['pitch-mode','clear','key-down','run-stop']){edge(id);assert.equal(evaluate('editMode'),editMode);}
+  for(const id of ['pitch-mode','time-mode','function','run-stop']){edge(id);assert.equal(evaluate('editMode'),editMode);}
   actions();
 }
 evaluate('window.ravetUpdate({params:{12:0},selection:{mode:3,editMode:2,group:3,track:6,section:"A",pattern:1,step:1}})');
-edge('key-down');assert.equal(evaluate('editMode'),0);actions();
+edge('function');assert.equal(evaluate('editMode'),0);actions();
 // Computer-keyboard shortcuts: physical codes, real holds for chords, repeats and Cmd ignored.
 function key(type,code,extra={}){for(const f of windowListeners[type]||[])f({code,repeat:false,shiftKey:false,metaKey:false,ctrlKey:false,altKey:false,target:null,preventDefault(){},stopPropagation(){},...extra});}
 evaluate('editMode=0;selection={pattern:2}');actions();
@@ -92,6 +92,11 @@ for(const id of [25,26,27,28,29]){evaluate(`controls.get(${id}).commit(1)`);asse
 assert.deepStrictEqual(text(),['278 ms','678 ms','6.30 s','95 %','200 %']);
 for(const id of [25,26,27,28,29]){evaluate(`controls.get(${id}).commit(controls.get(${id}).defaultValue)`);assert.deepStrictEqual(messages.splice(0).map(m=>[m.type,m.value]),[['edit',0.5]]);}
 assert.deepStrictEqual(text(),original);}
+// Panel theme: a stored parameter that recolours the page; an unchanged one is not written again.
+{const panel=nodes.get('panel');evaluate('window.ravetUpdate({params:{30:1}})');assert.equal(panel.dataset.theme,'night');evaluate('window.ravetUpdate({params:{2:0.5}})');assert.equal(panel.dataset.theme,'night');evaluate('window.ravetUpdate({params:{30:0}})');assert.equal(panel.dataset.theme,'acid');
+nodes.get('theme').checked=true;nodes.get('theme').emit('change');assert.equal(panel.dataset.theme,'night');}
+// The numbers and words around the selectors are clickable, light up, and also post only changes.
+evaluate("selectors.get('mode').paint(2)");messages.length=0;nodes.get('mode-3').emit('click');nodes.get('mode-3').emit('click');nodes.get('group-4').emit('click');assert.deepStrictEqual(messages.splice(0).map(m=>[m.action,m.value]),[['mode',3],['pattern-group',4]]);assert.equal(nodes.get('mode-3').dataset.on,'1');assert.equal(nodes.get('mode-2').dataset.on,'0');
 // Randomize settings: toggle, snapshot, one message per finished change, no snap-back while dragging.
 const settings=nodes.get('random-settings'),density=nodes.get('random-density'),plain=()=>messages.splice(0).map(m=>JSON.parse(JSON.stringify(m)));
 settings.hidden=true;nodes.get('random-open').emit('click');assert.equal(settings.hidden,false);assert.equal(nodes.get('random-open').attrs['aria-expanded'],'true');
