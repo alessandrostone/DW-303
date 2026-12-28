@@ -58,6 +58,9 @@ static NAMES: [&CStr; params::COUNT] = [
     c"Delay Tone",
     c"Delay Width",
     c"Delay Mix",
+    c"Mutate Synth Amount",
+    c"Mutate FX Amount",
+    c"Randomize Amount",
 ];
 
 #[unsafe(no_mangle)]

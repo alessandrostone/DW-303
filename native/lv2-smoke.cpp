@@ -54,7 +54,7 @@ int main(int argc, char** argv) {
         const LV2_Feature* features[] = {&mapFeature, nullptr};
         LV2_Handle plugin = d->instantiate(d, 48000, argv[1], features); require(plugin, "instantiate");
 
-        constexpr uint32_t frames = 512, controls = 40;
+        constexpr uint32_t frames = 512, controls = 43;
         std::array<float, frames> left{}, right{};
         std::array<float, controls> values{0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.7f, 120, 0, 1, 1, 0, 0.5f, 0, 0.5f, 0, 0.5f, 0, 0.5f, 0, 0, 1, 0, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0, 0.5f, 0.4f, 0, 0.5f, 0, 0.7f, 0.4f, 0.5f, 0.5f, 0};
         alignas(8) std::array<uint8_t, 1024> buffer{};

@@ -182,4 +182,61 @@ impl Pattern {
             };
         }
     }
+    /// Like [`Self::randomize`], for `percent` of the active steps, at least one
+    /// unless it is zero. The other steps keep their rhythm and their own notes,
+    /// though a note next to a new rest may stop being tied.
+    pub fn randomize_part(&mut self, seed: u16, settings: &RandomSettings, percent: u8) {
+        if percent >= 100 {
+            return self.randomize(seed, settings);
+        }
+        let length = usize::from(self.length).clamp(1, self.time.len());
+        let mut wanted = match percent {
+            0 => return,
+            _ => (length * usize::from(percent)).div_ceil(100),
+        };
+        let mut new = *self;
+        new.randomize(seed, settings);
+        let new_notes = new.step_notes();
+        let mut notes = self.step_notes();
+        // Separate from the sequence that made the new steps.
+        let mut random = Random(!u32::from(seed));
+        let mut before = false;
+        for i in 0..length {
+            let replaced = random.below((length - i) as u32) < wanted as u32;
+            if replaced {
+                wanted -= 1;
+                self.time[i] = new.time[i];
+                notes[i] = new_notes[i];
+            }
+            // New steps never leave a tie after a rest; one already there stays.
+            if (replaced || before)
+                && i > 0
+                && self.time[i] == Time::Tie
+                && self.time[i - 1] == Time::Rest
+            {
+                self.time[i] = Time::Note;
+            }
+            before = replaced;
+        }
+        // Only notes use up a pitch entry, so the entries are dealt out again.
+        let sounding = self
+            .time
+            .iter()
+            .zip(notes)
+            .filter(|(t, _)| **t == Time::Note);
+        for (step, (_, note)) in self.steps.iter_mut().zip(sounding) {
+            *step = note;
+        }
+    }
+    /// The pitch entry that belongs to each time entry: its own for a note,
+    /// otherwise that of the note before it.
+    fn step_notes(&self) -> [Step; 16] {
+        let mut next = 0;
+        self.time.map(|time| {
+            if time == Time::Note {
+                next += 1;
+            }
+            self.steps[usize::max(next, 1) - 1]
+        })
+    }
 }

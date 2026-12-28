@@ -118,7 +118,7 @@ pub enum PanelAction {
     Press(Button),
     /// Physical up edge.
     Release(Button),
-    /// Fill the selected pattern from a seed ([`Pattern::randomize`]). DW-303
+    /// Fill the selected pattern from a seed ([`Pattern::randomize_part`]). DW-303
     /// extension, accepted while running; ignored in the track modes.
     Randomize(u16),
     /// Swap the last randomized pattern with its previous contents, so a second
@@ -135,6 +135,11 @@ pub enum PanelAction {
     /// Make the selected pattern one step shorter, down to one. The hidden steps
     /// return with [`Self::Lengthen`].
     Shorten,
+    /// Move every active step one earlier; the first becomes the last. DW-303
+    /// extension, accepted while running; ignored in the track modes.
+    ShiftEarlier,
+    /// Move every active step one later; the last becomes the first.
+    ShiftLater,
 }
 /// Invalid selector or key input; memory remains unchanged.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -264,6 +269,7 @@ pub struct Editor {
     /// Last randomized pattern and the contents [`PanelAction::UndoRandomize`] restores.
     undo: Option<(PatternRef, Pattern)>,
     random: RandomSettings,
+    random_amount: u8,
     /// Contents before the sounding step was cut off by [`PanelAction::Shorten`];
     /// that step finishes from here, then the pattern ends.
     cut: Option<Pattern>,
@@ -316,6 +322,7 @@ impl Editor {
             group_knob: 0,
             undo: None,
             random: RandomSettings::default(),
+            random_amount: 100,
             cut: None,
         }
     }
@@ -338,6 +345,10 @@ impl Editor {
     /// Carry generator settings over to a new editor.
     pub fn set_random_settings(&mut self, settings: RandomSettings) {
         self.random = settings;
+    }
+    /// Percentage of the steps [`PanelAction::Randomize`] replaces; 100 at first.
+    pub fn set_random_amount(&mut self, percent: u8) {
+        self.random_amount = percent.min(100);
     }
     /// Front-panel transport latch.
     pub fn running(&self) -> bool {
@@ -559,10 +570,10 @@ impl Editor {
                 self.press(memory, b, &mut out);
             }
             PanelAction::Randomize(seed) => {
-                if self.in_pattern_mode() {
+                if self.in_pattern_mode() && self.random_amount > 0 {
                     let pattern = &mut memory.bank.patterns[self.pattern_index()];
                     self.undo = Some((self.selection.pattern, *pattern));
-                    pattern.randomize(seed, &self.random);
+                    pattern.randomize_part(seed, &self.random, self.random_amount);
                     self.rewind_cursors();
                     out.changed = true;
                 }
@@ -575,6 +586,15 @@ impl Editor {
             PanelAction::ResetRandomSettings => self.random = RandomSettings::default(),
             PanelAction::Lengthen => self.resize(memory, true, &mut out),
             PanelAction::Shorten => self.resize(memory, false, &mut out),
+            PanelAction::ShiftEarlier | PanelAction::ShiftLater => {
+                if self.in_pattern_mode() {
+                    let pattern = &mut memory.bank.patterns[self.pattern_index()];
+                    let before = *pattern;
+                    pattern.shift(action == PanelAction::ShiftLater);
+                    out.changed = *pattern != before;
+                    self.rewind_cursors();
+                }
+            }
             PanelAction::UndoRandomize => {
                 let index = self.pattern_index();
                 if self.in_pattern_mode()

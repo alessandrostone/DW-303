@@ -28,6 +28,8 @@ bounded and idempotent, including rounded endpoint sizes.
 | 13–29 | LFO, drive and modification knobs, below | 0–1 rotation |
 | 30 | Panel Theme | 0 Acid (light), 1 Night; not automatable |
 | 31–40 | Phaser, chorus and delay knobs, below | 0–1 rotation |
+| 41, 42 | Mutate Synth Amount, Mutate FX Amount | 0–1, shown in %, default 20 %; not automatable |
+| 43 | Randomize Amount | 0–1, shown in %, default 100 %; not automatable |
 
 Parameter metadata and defaults come from the engine schema. Circuit taper
 remains in the circuit crates. Knobs use `RavetControls.Knob`, and the page
@@ -77,17 +79,19 @@ now reach the audio-thread sequencer editor:
 {"type":"panel","action":"random-reset"}
 {"type":"panel","action":"shorten"}
 {"type":"panel","action":"lengthen"}
+{"type":"panel","action":"shift-earlier"}
+{"type":"panel","action":"shift-later"}
 ```
 
 Button objects require exactly four fields; selector and `randomize` objects
 exactly three; `random-setting` four; `undo-randomize`, `random-reset`,
-`shorten` and `lengthen` two. The
+`shorten`, `lengthen`, `shift-earlier` and `shift-later` two. The
 `randomize` value is a seed, 0..65535. Its Randomize (R) and Undo (Shift+R)
-buttons sit in the bottom bar and are disabled in the track modes. Settings…
+buttons sit in the bottom bar and are disabled in the track modes; the knob beside them is parameter 43. Settings…
 opens the generator settings, which snapshots report under `random`; a slider
 posts once, when released, and at each whole step of the wheel. Wheel, Shift and Alt
 act as on the knobs. Length − and + change the selected pattern by one
-step per click; snapshots report the result as `selection.length`. See [sequencer.md](sequencer.md) for their ranges.
+step per click, and Shift − (O) and + (P) rotate it; snapshots report the result as `selection.length`. See [sequencer.md](sequencer.md) for their ranges.
 Unknown keys/edges/actions, missing or extra fields, fractional/negative/out of
 range values, and messages over 4096 bytes reject before queueing. MODE accepts
 0..3, PATT.GROUP 0..6, section 0..1. MODE labels are Track Write, Track Play,
@@ -173,6 +177,19 @@ crossfades. Width goes from echoes in place to ping-pong. Tone is a low-pass on 
 repeat, 800 Hz to 16 kHz. Phaser and chorus Mix end at equal parts, where the effect
 is strongest; delay Mix keeps the dry sound whole up to its centre. There is no
 limiter: echoes add to the level.
+
+## Mutate (DW-303 extension)
+
+MUTATE SYNTH moves Cut Off, Resonance, Env Mod, Decay, Accent, the LFO and the CIRCUIT
+knobs; MUTATE FX moves the saturator, distortion, phaser, chorus and delay knobs. Each
+knob moves at random by up to the amount beside the button, as a part of its travel, and
+turns back at its ends. SYNTH also switches the waveform with half that chance, and starts
+an LFO that is off with a chance equal to the amount. Tuning, Volume and Tempo never move.
+Drives, mixes, feedbacks and LFO depths stay below limits listed in the page. The keys
+are M and N. Shift-click, Shift+M or Shift+N undoes, up to 50 times while the panel is open.
+
+The page does this with ordinary parameter edits, so the engine is not involved, and
+hosts see, record and save the new values.
 
 ## Modification knobs (DW-303 extensions)
 

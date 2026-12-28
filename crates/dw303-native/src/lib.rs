@@ -368,6 +368,7 @@ pub fn value_text(index: usize, value: f32) -> Option<String> {
     let mut text = String::new();
     match d.id {
         params::TEMPO => write!(text, "{value:.1} BPM").ok()?,
+        id if params::is_percent(id) => write!(text, "{:.0} %", value * 100.0).ok()?,
         params::DELAY_TIME => text.push_str(params::delay_name(value.into())),
         params::RUN => text.push_str(if value < 0.5 { "Stopped" } else { "Running" }),
         params::WAVEFORM => text.push_str(if value < 0.5 { "Saw" } else { "Square" }),
@@ -409,6 +410,10 @@ pub fn text_value(index: usize, text: &str) -> Option<f32> {
     }
     if d.id == params::DELAY_TIME {
         return params::delay_rotation(text).map(|r| r as f32);
+    }
+    if params::is_percent(d.id) {
+        let percent: f32 = text.trim_end_matches('%').trim().parse().ok()?;
+        return d.range.canonicalize(percent / 100.0);
     }
     if params::hertz(d.id, 0.0).is_some() {
         let hertz = text.trim_end_matches("Hz").trim().parse().ok()?;

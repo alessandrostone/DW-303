@@ -57,6 +57,28 @@ pub struct Pattern {
     /// Three subdivisions per quarter (normally twelve entries per 4/4 bar).
     pub triplet: bool,
 }
+impl Pattern {
+    /// Rotate the active steps by one, each note with its own pitch entry. Shifting
+    /// back restores the pattern exactly; steps hidden by `length` stay.
+    pub fn shift(&mut self, later: bool) {
+        let length = usize::from(self.length).clamp(1, self.time.len());
+        let time = &mut self.time[..length];
+        // Only notes use up a pitch entry, so those move only when a note wraps around.
+        let notes = time.iter().filter(|t| **t == Time::Note).count();
+        let steps = &mut self.steps[..notes];
+        if later {
+            if time[length - 1] == Time::Note {
+                steps.rotate_right(1);
+            }
+            time.rotate_right(1);
+        } else {
+            if time[0] == Time::Note {
+                steps.rotate_left(1);
+            }
+            time.rotate_left(1);
+        }
+    }
+}
 impl Default for Pattern {
     fn default() -> Self {
         Self {

@@ -281,6 +281,8 @@ fn parse_panel(text: &str) -> Result<Option<PanelAction>, &'static str> {
         "random-reset" => Some(PanelAction::ResetRandomSettings),
         "lengthen" => Some(PanelAction::Lengthen),
         "shorten" => Some(PanelAction::Shorten),
+        "shift-earlier" => Some(PanelAction::ShiftEarlier),
+        "shift-later" => Some(PanelAction::ShiftLater),
         _ => None,
     };
     if plain.is_some() {
@@ -483,6 +485,14 @@ mod tests {
         assert_eq!(
             parse_panel(r#"{"type":"panel","action":"shorten"}"#),
             Ok(Some(PanelAction::Shorten))
+        );
+        assert_eq!(
+            parse_panel(r#"{"type":"panel","action":"shift-earlier"}"#),
+            Ok(Some(PanelAction::ShiftEarlier))
+        );
+        assert_eq!(
+            parse_panel(r#"{"type":"panel","action":"shift-later"}"#),
+            Ok(Some(PanelAction::ShiftLater))
         );
         assert_eq!(
             parse_panel(r#"{"type":"panel","action":"random-setting","key":"key","value":9}"#),

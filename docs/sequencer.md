@@ -294,6 +294,12 @@ the same entries for the same settings, and the panel picks a new seed per click
 All sixteen pitch and time entries are replaced; length and triplet setting stay.
 Step 1 is always a note and a tie never follows a rest.
 
+Randomize Amount (parameter 43) replaces only that part of the active steps, rounded
+up, through `Pattern::randomize_part`; at 100 %, the default, it is `randomize`, and at
+0 % nothing happens. The other steps keep their rhythm and their own notes: since only
+notes use up a pitch entry, the entries are dealt out again. A tie left after a new rest
+becomes a note, and hidden steps beyond the length keep their notes too.
+
 | Setting | Range | Default | Meaning |
 |---|---|---|---|
 | `scale` | 0-20 | 0 | minor pentatonic, blues, natural minor, harmonic minor, phrygian, phrygian dominant, major, chromatic, dorian, lydian, mixolydian, locrian, melodic minor, major pentatonic, hungarian minor, neapolitan minor, double harmonic, hirajoshi, in-sen, whole tone, diminished |
@@ -330,6 +336,14 @@ unchanged. As with Randomize, a queued pattern is the selected one.
 If the sounding step is cut off, it finishes unchanged and the pattern then ends:
 the next step is step 1, or the next pattern of a chain. No step is retriggered,
 shortened or skipped, and later steps stay on the clock's grid.
+
+### Pattern shift (DW-303 extension)
+
+`PanelAction::ShiftEarlier` and `ShiftLater` rotate the active steps by one through
+`Pattern::shift`; the step that leaves one end returns at the other. Notes keep their
+pitch entries, so the opposite shift restores the pattern exactly, and hidden steps stay.
+A tie that lands on step 1 holds the last note as the pattern repeats. Modes and queued
+patterns are as for Randomize.
 
 ### Panel LED output
 

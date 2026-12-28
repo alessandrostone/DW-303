@@ -19,6 +19,8 @@ pub(crate) fn parse_panel(text: &str) -> Result<Option<PanelAction>, &'static st
         "random-reset" => Some(PanelAction::ResetRandomSettings),
         "lengthen" => Some(PanelAction::Lengthen),
         "shorten" => Some(PanelAction::Shorten),
+        "shift-earlier" => Some(PanelAction::ShiftEarlier),
+        "shift-later" => Some(PanelAction::ShiftLater),
         _ => None,
     };
     if plain.is_some() {
