@@ -40,8 +40,8 @@ fetches by itself. You need Rust 1.88 or later, Python
 3.11+, CMake 3.25+ and Ninja on every platform.
 
 ```sh
-git clone https://github.com/alessandrostone/DW-303.git
-cd DW-303
+git clone https://github.com/alessandrostone/STONAE-303.git
+cd STONAE-303
 cargo test --workspace
 ```
 

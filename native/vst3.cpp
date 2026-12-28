@@ -324,7 +324,7 @@ tresult DW303View::attached(void* parent, FIDString type) {
 
 bool InitModule() { return true; }
 bool DeinitModule() { return true; }
-BEGIN_FACTORY_DEF(DW303_COMPANY, "https://github.com/alessandrostone/DW-303", "")
+BEGIN_FACTORY_DEF(DW303_COMPANY, "https://github.com/alessandrostone/STONAE-303", "")
 DEF_CLASS2(INLINE_UID_FROM_FUID(componentID), PClassInfo::kManyInstances, kVstAudioEffectClass, DW303_NAME,
            0, "Instrument|Synth", DW303_VERSION, kVstVersionString, DW303Vst3::create)
 END_FACTORY

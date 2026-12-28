@@ -1,6 +1,6 @@
 STONAE 303 is based on DW-303 (https://github.com/mo0kid/DW-303) and licensed, like it, under the
 GNU General Public License v3.0 or later (LICENSE.txt).
-Source code: https://github.com/alessandrostone/DW-303
+Source code: https://github.com/alessandrostone/STONAE-303
 
 ==============================================================================
 

@@ -4,7 +4,7 @@ use std::process::{Command, Stdio};
 
 /// Key and address; the page shows the same list.
 pub const LINKS: [(&str, &str); 10] = [
-    ("source", "https://github.com/alessandrostone/DW-303"),
+    ("source", "https://github.com/alessandrostone/STONAE-303"),
     ("original", "https://github.com/mo0kid/DW-303"),
     ("djw", "https://djwaudio.co/#dw-303"),
     ("ravet", "https://github.com/mo0kid/ravet"),
@@ -15,7 +15,7 @@ pub const LINKS: [(&str, &str); 10] = [
     ("font", "https://github.com/jpt/barlow"),
     (
         "notices",
-        "https://github.com/alessandrostone/DW-303/blob/dev/THIRD-PARTY.txt",
+        "https://github.com/alessandrostone/STONAE-303/blob/dev/THIRD-PARTY.txt",
     ),
 ];
 

@@ -29,7 +29,7 @@ def third_party(sdk: pathlib.Path, triple: str) -> str:
                 stack.append(dep["pkg"])
     sections = ["STONAE 303 is based on DW-303 (https://github.com/mo0kid/DW-303) and licensed, like it, under the\n"
                 "GNU General Public License v3.0 or later (LICENSE.txt).\n"
-                "Source code: https://github.com/alessandrostone/DW-303",
+                "Source code: https://github.com/alessandrostone/STONAE-303",
                 "RAVET (https://github.com/mo0kid/ravet) is licensed under the GNU General Public License v3.0."]
     for package in sorted((packages[i] for i in seen), key=lambda p: (p["name"], p["version"])):
         if package["source"] is None or package["name"].startswith("ravet-"):
