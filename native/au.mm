@@ -17,7 +17,7 @@
 
 using namespace ausdk;
 constexpr AudioUnitPropertyID editorContextProperty = 'D303';
-constexpr size_t parameterCount = 40;
+constexpr size_t parameterCount = 43;
 constexpr UInt32 maximumMidi = 1024;
 static CFStringRef stateKey = CFSTR("dw303State");
 

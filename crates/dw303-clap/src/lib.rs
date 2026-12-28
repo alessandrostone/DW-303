@@ -301,6 +301,7 @@ impl PluginMainThreadParams for Dw303Main<'_> {
         }
         match ParameterId(id.get()) {
             params::TEMPO => write!(writer, "{value:.1} BPM"),
+            id if params::is_percent(id) => write!(writer, "{:.0} %", value * 100.0),
             params::DELAY_TIME => writer.write_str(params::delay_name(value)),
             params::RUN => writer.write_str(if value < 0.5 { "Stopped" } else { "Running" }),
             params::WAVEFORM => writer.write_str(if value < 0.5 { "Saw" } else { "Square" }),
@@ -340,6 +341,10 @@ impl PluginMainThreadParams for Dw303Main<'_> {
         }
         if d.id == params::DELAY_TIME {
             return params::delay_rotation(text);
+        }
+        if params::is_percent(d.id) {
+            let percent: f32 = text.trim_end_matches('%').trim().parse().ok()?;
+            return d.range.canonicalize(percent / 100.0).map(f64::from);
         }
         if params::hertz(d.id, 0.0).is_some() {
             let hertz = text.trim_end_matches("Hz").trim().parse().ok()?;

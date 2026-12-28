@@ -13,7 +13,8 @@ use std::sync::atomic::{
     Ordering::{Acquire, Relaxed, Release},
 };
 
-const CAPACITY: usize = 32;
+/// Room for three presses of a MUTATE button between two host callbacks.
+const CAPACITY: usize = 64;
 
 /// An editor edit was rejected before any state or host notification changed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -96,32 +97,32 @@ impl Edits {
         }
         self.enqueue(id, 0.0, generation, 1, CAPACITY - 1)?;
         self.producer.store(
-            ((generation as u64) << 5) | ((id.get() as u64) << 1) | 1,
+            ((generation as u64) << 9) | ((id.get() as u64) << 1) | 1,
             Relaxed,
         );
         Ok(())
     }
     pub(crate) fn update(&self, id: ClapId, value: f32) -> Result<(), EditError> {
         let token = self.producer.load(Relaxed);
-        if token == 0 || (((token >> 1) & 15) as u32 != id.get()) {
+        if token == 0 || (((token >> 1) & 255) as u32 != id.get()) {
             return Err(EditError::NoGesture);
         }
-        self.enqueue(id, value, (token >> 5) as u32, 2, CAPACITY - 1)
+        self.enqueue(id, value, (token >> 9) as u32, 2, CAPACITY - 1)
     }
     pub(crate) fn end(&self) -> Result<(), EditError> {
         let token = self.producer.load(Relaxed);
         if token == 0 {
             return Err(EditError::NoGesture);
         }
-        let id = ClapId::new(((token >> 1) & 15) as u32);
-        self.enqueue(id, 0.0, (token >> 5) as u32, 3, CAPACITY)?;
+        let id = ClapId::new(((token >> 1) & 255) as u32);
+        self.enqueue(id, 0.0, (token >> 9) as u32, 3, CAPACITY)?;
         self.producer.store(0, Relaxed);
         Ok(())
     }
     pub(crate) fn pending(&self) -> bool {
         self.read.load(Relaxed) != self.write.load(Acquire)
     }
-    /// At most 96 output attempts per callback. Retain rejected events for the
+    /// At most 192 output attempts per callback. Retain rejected events for the
     /// next callback; never duplicate an accepted begin/value/end.
     /// Restore invalidates old values but still closes an already begun gesture.
     pub fn drain(
@@ -138,8 +139,8 @@ impl Edits {
                 return self.pending() || self.active.load(Relaxed) != 0;
             }
             let active = self.active.load(Relaxed);
-            if active != 0 && (active >> 5) as u32 != expected_generation {
-                let id = ClapId::new(((active >> 1) & 15) as u32);
+            if active != 0 && (active >> 9) as u32 != expected_generation {
+                let id = ClapId::new(((active >> 1) & 255) as u32);
                 if output.try_push(ParamGestureEndEvent::new(0, id)).is_err() {
                     return true;
                 }
@@ -157,7 +158,7 @@ impl Edits {
                 self.generations[read as usize % CAPACITY].load(Relaxed) != expected_generation;
             let kind = self.kinds[read as usize % CAPACITY].load(Relaxed);
             if kind != 0 {
-                let token = ((expected_generation as u64) << 5) | ((id.get() as u64) << 1) | 1;
+                let token = ((expected_generation as u64) << 9) | ((id.get() as u64) << 1) | 1;
                 let active = self.active.load(Relaxed);
                 if stale || (kind != 1 && active != token) {
                     self.read.store(read.wrapping_add(1), Release);
@@ -256,7 +257,7 @@ pub(crate) mod tests {
     }
     #[test]
     fn all_parameter_gestures_preserve_full_generation_and_id() {
-        for id in 1..=12 {
+        for id in 1..=dw303_engine::params::COUNT as u32 {
             let queue = Edits::default();
             let id = ClapId::new(id);
             queue.begin(id, u32::MAX).unwrap();
@@ -308,10 +309,13 @@ pub(crate) mod tests {
                 |_, value| values.push(value),
             );
         }
-        assert_eq!(values, (0..31).map(|v| v as f32).collect::<Vec<_>>());
-        assert_eq!(sink.length, 33);
+        assert_eq!(
+            values,
+            (0..CAPACITY - 1).map(|v| v as f32).collect::<Vec<_>>()
+        );
+        assert_eq!(sink.length, CAPACITY + 1);
         assert_eq!(sink.events[0].0, 0);
-        assert_eq!(sink.events[32].0, 2);
+        assert_eq!(sink.events[CAPACITY].0, 2);
     }
     #[test]
     fn restore_closes_idle_live_gesture_and_discards_its_remaining_values() {

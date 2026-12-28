@@ -1047,3 +1047,135 @@ fn undoing_a_cut_before_the_step_ends_changes_nothing() {
         assert_eq!(a.tick(&mut sa, &plain), b.tick(&mut sb, &edited), "{n}");
     }
 }
+
+#[test]
+fn partial_randomize_replaces_its_share_and_leaves_the_other_steps_sounding_alike() {
+    // What each time entry plays, whatever slot its pitch is stored in.
+    let sounds = |p: &Pattern| {
+        let mut next = 0;
+        p.time.map(|time| {
+            next += usize::from(time == Time::Note);
+            (time, (time == Time::Note).then(|| p.steps[next - 1]))
+        })
+    };
+    let settings = RandomSettings::default();
+    for seed in 0..2000 {
+        let mut source = Pattern {
+            length: 1 + (seed % 16) as u8,
+            ..Pattern::default()
+        };
+        source.randomize(!seed, &settings);
+        let length = usize::from(source.length);
+        for percent in [0, 1, 20, 50, 99, 100] {
+            let mut p = source;
+            p.randomize_part(seed, &settings, percent);
+            let mut again = source;
+            again.randomize_part(seed, &settings, percent);
+            assert_eq!(p, again);
+            assert_eq!(p.length, source.length);
+            if percent == 100 {
+                again = source;
+                again.randomize(seed, &settings);
+                assert_eq!(p, again);
+                continue;
+            }
+            let (was, now) = (sounds(&source), sounds(&p));
+            let limit = (length * usize::from(percent)).div_ceil(100);
+            // A tie cut off by a new rest becomes a note, which is not a replaced step.
+            let changed = (0..length)
+                .filter(|&i| {
+                    was[i] != now[i]
+                        && !(was[i].0 == Time::Tie && i > 0 && now[i - 1].0 == Time::Rest)
+                })
+                .count();
+            assert!(changed <= limit, "{seed} {percent}: {changed} > {limit}");
+            assert_eq!(was[length..], now[length..], "hidden steps");
+            assert!(
+                p.time[..length]
+                    .windows(2)
+                    .all(|t| t != [Time::Rest, Time::Tie])
+            );
+            assert!(percent > 0 || p == source);
+        }
+    }
+    // A tie after a rest that was already there is only touched along with its neighbours.
+    let source = Pattern {
+        time: [Time::Rest, Time::Tie].repeat(8).try_into().unwrap(),
+        ..Pattern::default()
+    };
+    for seed in 0..200 {
+        let mut p = source;
+        p.randomize_part(seed, &settings, 1);
+        assert!((0..16).filter(|&i| p.time[i] != source.time[i]).count() <= 2);
+    }
+}
+
+#[test]
+fn randomize_amount_applies_to_the_action_and_zero_keeps_the_undo() {
+    let (mut e, mut m) = (Editor::new(), Memory::default());
+    e.action(&mut m, PanelAction::Randomize(1)).unwrap();
+    let full = m.clone();
+    e.set_random_amount(0);
+    assert!(!e.action(&mut m, PanelAction::Randomize(2)).unwrap().changed);
+    assert!(m == full);
+    e.set_random_amount(25);
+    let mut expected = full.clone();
+    expected.bank.patterns[0].randomize_part(3, &RandomSettings::default(), 25);
+    e.action(&mut m, PanelAction::Randomize(3)).unwrap();
+    assert!(m == expected && m != full);
+    e.action(&mut m, PanelAction::UndoRandomize).unwrap();
+    assert!(m == full);
+}
+
+#[test]
+fn shifting_moves_every_step_with_its_own_note_and_reverses_exactly() {
+    let sounds = |p: &Pattern| {
+        let mut next = 0;
+        p.time.map(|time| {
+            next += usize::from(time == Time::Note);
+            (time, (time == Time::Note).then(|| p.steps[next - 1]))
+        })
+    };
+    for seed in 0..2000 {
+        let mut source = Pattern {
+            length: 1 + (seed % 16) as u8,
+            ..Pattern::default()
+        };
+        source.randomize(seed, &RandomSettings::default());
+        let length = usize::from(source.length);
+        let mut p = source;
+        for _ in 0..length {
+            let before = sounds(&p);
+            p.shift(true);
+            let mut expected = before;
+            expected[..length].rotate_right(1);
+            assert_eq!(sounds(&p), expected, "{seed}");
+            let mut back = p;
+            back.shift(false);
+            assert_eq!(sounds(&back), before, "{seed}");
+        }
+        assert_eq!(p, source, "a full turn");
+        p.shift(false);
+        p.shift(true);
+        assert_eq!(p, source);
+    }
+}
+
+#[test]
+fn shift_actions_edit_the_selected_pattern_only_in_pattern_modes() {
+    let (mut e, mut m) = (Editor::new(), Memory::default());
+    m.bank.patterns[0] = rising();
+    let original = m.clone();
+    assert!(e.action(&mut m, PanelAction::ShiftLater).unwrap().changed);
+    assert_eq!(
+        m.bank.patterns[0].steps[1],
+        original.bank.patterns[0].steps[0]
+    );
+    assert_eq!(m.bank.patterns[1..], original.bank.patterns[1..]);
+    assert!(e.action(&mut m, PanelAction::ShiftEarlier).unwrap().changed);
+    assert_eq!(m, original);
+    for track_mode in [Mode::TrackWrite, Mode::TrackPlay] {
+        mode(&mut e, &mut m, track_mode);
+        assert!(!e.action(&mut m, PanelAction::ShiftLater).unwrap().changed);
+    }
+}

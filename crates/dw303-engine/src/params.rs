@@ -56,7 +56,14 @@ pub const DELAY_TONE: ParameterId = ParameterId(38);
 pub const DELAY_WIDTH: ParameterId = ParameterId(39);
 pub const DELAY_MIX: ParameterId = ParameterId(40);
 
-pub const COUNT: usize = 40;
+/// How far the panel's MUTATE buttons move the synth and the effect knobs. They never
+/// reach the sound; they are parameters so that every format stores them.
+pub const MUTATE_SYNTH: ParameterId = ParameterId(41);
+pub const MUTATE_FX: ParameterId = ParameterId(42);
+/// Part of the pattern's steps that Randomize replaces.
+pub const RANDOMIZE_AMOUNT: ParameterId = ParameterId(43);
+
+pub const COUNT: usize = 43;
 
 /// Knobs are panel rotation fractions (0 = fully counter-clockwise); the
 /// circuit crates apply the pot tapers themselves.
@@ -77,6 +84,13 @@ const fn knob(id: ParameterId, name: &'static str, default: f32) -> ParameterDes
         range: KNOB,
         default,
         automatable: true,
+    }
+}
+
+const fn amount(id: ParameterId, name: &'static str, default: f32) -> ParameterDescriptor<'static> {
+    ParameterDescriptor {
+        automatable: false,
+        ..knob(id, name, default)
     }
 }
 
@@ -165,6 +179,9 @@ pub static DESCRIPTORS: [ParameterDescriptor<'static>; COUNT] = [
     knob(DELAY_TONE, "Delay Tone", 0.5),
     knob(DELAY_WIDTH, "Delay Width", 0.5),
     knob(DELAY_MIX, "Delay Mix", 0.0),
+    amount(MUTATE_SYNTH, "Mutate Synth Amount", 0.2),
+    amount(MUTATE_FX, "Mutate FX Amount", 0.2),
+    amount(RANDOMIZE_AMOUNT, "Randomize Amount", 1.0),
 ];
 
 /// Part of a step a note sounds for: 5 % to 95 %, and exactly half at centre.
@@ -199,6 +216,11 @@ pub fn hertz(id: ParameterId, rotation: f64) -> Option<f64> {
 pub fn hertz_rotation(id: ParameterId, hertz: f64) -> Option<f64> {
     let (slowest, span) = rates(id)?;
     (hertz.is_finite() && hertz > 0.0).then(|| ((hertz / slowest).ln() / span.ln()).clamp(0.0, 1.0))
+}
+
+/// Whether a parameter displays as a percentage.
+pub fn is_percent(id: ParameterId) -> bool {
+    [MUTATE_SYNTH, MUTATE_FX, RANDOMIZE_AMOUNT].contains(&id)
 }
 
 /// Echo times in quarter notes. DELAY TIME snaps to these, evenly spaced; T is a

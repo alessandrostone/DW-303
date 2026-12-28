@@ -312,6 +312,8 @@ fn encode_action(a: PanelAction) -> u32 {
         PanelAction::ResetRandomSettings => 9 << 16,
         PanelAction::Lengthen => 10 << 16,
         PanelAction::Shorten => 11 << 16,
+        PanelAction::ShiftEarlier => 12 << 16,
+        PanelAction::ShiftLater => 13 << 16,
     }
 }
 fn decode_action(w: u32) -> Option<PanelAction> {
@@ -335,6 +337,8 @@ fn decode_action(w: u32) -> Option<PanelAction> {
         9 => PanelAction::ResetRandomSettings,
         10 => PanelAction::Lengthen,
         11 => PanelAction::Shorten,
+        12 => PanelAction::ShiftEarlier,
+        13 => PanelAction::ShiftLater,
         _ => return None,
     })
 }
@@ -419,6 +423,8 @@ mod tests {
             PanelAction::UndoRandomize,
             PanelAction::Lengthen,
             PanelAction::Shorten,
+            PanelAction::ShiftEarlier,
+            PanelAction::ShiftLater,
         ] {
             assert_eq!(decode_action(encode_action(action)), Some(action));
         }

@@ -219,6 +219,9 @@ impl Dw303Engine {
         }
     }
     fn panel_action(&mut self, action: PanelAction) {
+        let amount = self.params.get(params::RANDOMIZE_AMOUNT).unwrap_or(1.0);
+        self.editor
+            .set_random_amount((100.0 * amount).round() as u8);
         if let Ok(out) = self.editor.action(&mut self.memory, action) {
             self.dirty |= out.changed;
             if let Some(preview) = out.preview {

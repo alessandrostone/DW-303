@@ -84,6 +84,8 @@ fn parse_panel(text: &str) -> Result<Option<PanelAction>, &'static str> {
         "random-reset" => Some(PanelAction::ResetRandomSettings),
         "lengthen" => Some(PanelAction::Lengthen),
         "shorten" => Some(PanelAction::Shorten),
+        "shift-earlier" => Some(PanelAction::ShiftEarlier),
+        "shift-later" => Some(PanelAction::ShiftLater),
         _ => None,
     };
     if plain.is_some() {
@@ -643,6 +645,14 @@ mod tests {
             Ok(Some(PanelAction::Shorten))
         );
         assert_eq!(
+            parse_panel(r#"{"type":"panel","action":"shift-earlier"}"#),
+            Ok(Some(PanelAction::ShiftEarlier))
+        );
+        assert_eq!(
+            parse_panel(r#"{"type":"panel","action":"shift-later"}"#),
+            Ok(Some(PanelAction::ShiftLater))
+        );
+        assert_eq!(
             parse_panel(r#"{"type":"panel","action":"random-setting","key":"key","value":9}"#),
             Ok(Some(PanelAction::RandomSetting(RandomSetting::Key, 9)))
         );
@@ -690,7 +700,7 @@ mod tests {
         let scales = RandomSetting::Scale.maximum();
         assert_eq!(list.matches("<option").count(), usize::from(scales) + 1);
         assert!((0..=scales).all(|n| list.contains(&format!("value=\"{n}\""))));
-        for id in (1..=8).chain(13..=29).chain(31..=40) {
+        for id in (1..=8).chain(13..=29).chain(31..=43) {
             assert!(page.contains(&format!("id=\"param-{id}\"")));
         }
     }

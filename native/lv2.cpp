@@ -23,7 +23,7 @@
 
 namespace {
 enum Port : uint32_t { Events, OutputLeft, OutputRight, FirstControl };
-constexpr size_t parameterCount = 40;
+constexpr size_t parameterCount = 43;
 constexpr uint32_t maximumFrames = 8192, maximumMidi = 1024;
 
 struct Urids {

@@ -76,6 +76,9 @@ for(const mode of [0,1,2,3]){evaluate(`window.ravetUpdate({selection:{mode:${mod
 at(2,12);assert.equal(label.textContent,'12');assert.deepStrictEqual(off(),[false,false]);at(3,1);assert.deepStrictEqual(off(),[true,false]);at(3,16);assert.deepStrictEqual(off(),[false,true]);at(1,12);assert.deepStrictEqual(off(),[true,true]);
 let writes=0,text=label.textContent;Object.defineProperty(label,'textContent',{configurable:true,get:()=>text,set:v=>{text=v;writes++;}});at(2,12);assert.equal(writes,0);at(2,11);assert.equal(writes,1);
 nodes.get('shorten').emit('click');nodes.get('shorten').emit('click');nodes.get('lengthen').emit('click');assert.deepStrictEqual(messages.splice(0).map(m=>[m.type,m.action,Object.keys(m).length]),[['panel','shorten',2],['panel','shorten',2],['panel','lengthen',2]]);}
+// Shift: buttons and keys O and P, and no use in the track modes.
+{const at=mode=>evaluate(`window.ravetUpdate({selection:{mode:${mode},editMode:0,group:0,track:0,section:"A",pattern:1,step:1,length:16}})`);
+for(const [id,code] of [['shift-earlier','KeyO'],['shift-later','KeyP']]){nodes.get(id).emit('click');key('keydown',code);assert.deepStrictEqual(messages.splice(0).map(m=>[m.type,m.action,Object.keys(m).length]),[['panel',id,2],['panel',id,2]]);for(const mode of [0,1,2,3]){at(mode);assert.equal(nodes.get(id).disabled,mode<2);}}}
 // LFOs: knobs post like the others; each lamp follows its own phase and amount, and stops with the snapshots.
 {const glow=n=>Number(nodes.get('lfo-glow-'+n).style.opacity),frame=t=>{clock.now=t;for(const f of frames.splice(0))f(t);},near=(a,b)=>assert(Math.abs(a-b)<0.02,`${a} ~ ${b}`);
 for(const id of [14,16,18,20]){evaluate(`controls.get(${id}).commit(0.25)`);assert.deepStrictEqual(messages.splice(0).map(m=>[m.type,m.value]),[['edit',0.25]]);}
@@ -91,6 +94,20 @@ for(const id of [21,22,23,24]){evaluate(`controls.get(${id}).commit(0.25)`);asse
 {const text=()=>[31,32,33,34,35,36,37,38,39,40].map(id=>nodes.get('param-'+id).attrs['aria-valuetext']);assert.deepStrictEqual(text(),['0.50 Hz','4.0','0.0','0.50 Hz','0.0','1/8D','4.0','5.0','5.0','0.0']);assert.equal(nodes.get('readout-36').textContent,'1/8D');
 for(let id=31;id<=40;id++){evaluate(`controls.get(${id}).commit(1)`);assert.deepStrictEqual(messages.splice(0).map(m=>[m.type,m.value]),[['edit',1]]);}
 assert.equal(text()[0],'5.00 Hz');assert.equal(text()[5],'1/2');}
+// Mutate: ordinary edits within the amount, limits and range; Shift-click returns; zero does nothing.
+{const press=(id,shiftKey=false)=>{nodes.get(id).emit('click',{shiftKey});return messages.splice(0);},value=id=>evaluate(`controls.get(${id}).current`),set=(id,v)=>{evaluate(`controls.get(${id}).commit(${v})`);messages.splice(0);};
+const synth=[2,3,4,5,6,13,14,15,16,17,18,19,20,25,26,27,28,29],fx=[21,22,23,24,31,32,33,34,35,36,37,38,39,40],before=new Map([...synth,...fx,1,7,8].map(id=>[id,value(id)]));
+assert.equal(nodes.get('readout-41').textContent,'20%');assert.equal(nodes.get('readout-43').textContent,'100%');
+evaluate('controls.get(43).commit(0.25)');assert.deepStrictEqual(messages.splice(0).map(m=>[m.type,m.value]),[['edit',0.25]]);
+for(const [code,ids] of [['KeyM',synth],['KeyN',fx]]){const was=ids.map(value);key('keydown',code,{metaKey:true});key('keydown',code,{repeat:true});assert.equal(messages.length,0);key('keydown',code);assert(messages.splice(0).length>=10);assert(ids.some((id,n)=>value(id)!==was[n]));key('keydown',code,{shiftKey:true});assert.deepStrictEqual(ids.map(value),was);messages.splice(0);}
+for(const [name,amount,ids] of [['mutate-synth',41,synth],['mutate-fx',42,fx]]){
+set(amount,0);assert.equal(press(name).length,0);set(amount,0.1);
+for(let n=0;n<200;n++){const was=new Map(ids.map(id=>[id,value(id)])),sent=press(name);assert(sent.length>=10&&sent.every(m=>m.type==='edit'));
+for(const id of ids){assert(Math.abs(value(id)-was.get(id))<=0.1+1e-9&&value(id)>=0&&value(id)<=1,`${id}`);}
+press(name,true);for(const id of ids)assert.equal(value(id),was.get(id));}
+set(amount,1);for(let n=0;n<40;n++)press(name);for(const [id,top] of Object.entries(evaluate('limits')))if(ids.includes(Number(id)))assert(value(id)<=Math.max(top,before.get(Number(id))),`${id}`);
+for(let n=0;n<45;n++)press(name,true);for(const id of ids)assert.equal(value(id),before.get(id));assert.equal(press(name,true).length,0);}
+for(const id of [1,7,8])assert.equal(value(id),before.get(id));}
 // Modification knobs rest at the original circuit's values, and a double-click returns there.
 {const text=()=>[25,26,27,28,29].map(id=>nodes.get('param-'+id).attrs['aria-valuetext']),original=['23 ms','68 ms','1.57 s','50 %','100 %'];assert.deepStrictEqual(text(),original);
 for(const id of [25,26,27,28,29]){evaluate(`controls.get(${id}).commit(1)`);assert.deepStrictEqual(messages.splice(0).map(m=>[m.type,m.value]),[['edit',1]]);}
