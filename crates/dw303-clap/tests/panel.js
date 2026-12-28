@@ -12,11 +12,12 @@ class Node {
 for(const match of html.matchAll(/id="([^"]+)"/g))nodes.set(match[1],new Node(match[1]));
 for(const match of html.matchAll(/<input id="([^"]+)" type="([^"]+)"/g))nodes.get(match[1]).type=match[2];
 const hits=[...html.matchAll(/<button id="([^"]+)" class="hit"/g)].map(m=>nodes.get(m[1]));
+const links=[...html.matchAll(/data-link="([^"]+)"/g)].map(m=>{const node=new Node();node.dataset.link=m[1];return node;});
 const lamps=[...nodes.values()].filter(n=>n.id.startsWith('led-'));
 class Knob {constructor(node,number,spec,post){this.node=node;this.current=this.defaultValue=spec.value;this.spec=spec;this.post=post;}paint(v){this.current=v;}update(v){this.paint(v);}commit(v){this.post({type:'edit',value:v});this.paint(v);}change(v){this.post({type:'value',value:v});this.paint(v);}}
 class Simple {constructor(){}update(){}}
 const windowListeners={},frames=[],clock={now:0};
-const context=vm.createContext({document:{getElementById:id=>nodes.get(id),querySelectorAll:q=>q==='.hit'?hits:lamps},innerWidth:1227,innerHeight:589,addEventListener(k,f){(windowListeners[k]??=[]).push(f);},setInterval(){},setTimeout:f=>f(),requestAnimationFrame:f=>frames.push(f),performance:{now:()=>clock.now},RavetControls:{Knob,Toggle:Simple,Choice:Simple},webkit:{messageHandlers:{ravet:{postMessage:m=>messages.push(m)}}}});
+const context=vm.createContext({document:{getElementById:id=>nodes.get(id),querySelectorAll:q=>q==='.hit'?hits:q==='[data-link]'?links:lamps},innerWidth:1227,innerHeight:589,addEventListener(k,f){(windowListeners[k]??=[]).push(f);},setInterval(){},setTimeout:f=>f(),requestAnimationFrame:f=>frames.push(f),performance:{now:()=>clock.now},RavetControls:{Knob,Toggle:Simple,Choice:Simple},webkit:{messageHandlers:{ravet:{postMessage:m=>messages.push(m)}}}});
 context.window=context;
 vm.runInContext(html.slice(html.lastIndexOf('<script>')+8,html.lastIndexOf('</script>')),context);
 function evaluate(code){return vm.runInContext(code,context);}
@@ -146,5 +147,8 @@ slider.emit('pointerdown',{clientX:28});slider.emit('pointerup');assert.deepStri
 const knob=nodes.get('param-2');evaluate('controls.get(2).current=0.5');knob.emit('wheel',{deltaY:0,deltaX:-1,shiftKey:true});assert.deepStrictEqual(messages.splice(0).map(m=>Math.round(m.value*1000)),[501]);knob.emit('wheel',{deltaY:0,deltaX:0});assert.equal(messages.length,0);}
 nodes.get('random-reset').emit('click');assert.deepStrictEqual(plain(),[{action:'random-reset',type:'panel'}]);
 key('keydown','Escape');assert.equal(settings.hidden,true);nodes.get('random-open').emit('click');nodes.get('random-close').emit('click');assert.equal(settings.hidden,true);
+// Info: opens, closes with Escape, and links post only their name.
+{const info=nodes.get('info');info.hidden=true;nodes.get('info-open').emit('click');assert.equal(info.hidden,false);key('keydown','Escape');assert.equal(info.hidden,true);messages.splice(0);
+for(const link of links)link.emit('click');assert.deepStrictEqual(messages.splice(0).map(m=>[m.type,m.key,Object.keys(m).length]),links.map(l=>['link',l.dataset.link,2]));}
 evaluate('selection=null');
 console.log('Panel wiring checks passed: edges, pattern tools, artwork bindings, sections, secondary keys, selectors, LEDs/status.');

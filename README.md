@@ -1,18 +1,31 @@
-# DW-303
+# STONAE 303
 
-A circuit-modelled bass line synthesizer and step sequencer, built on RAVET.
-Formats: CLAP, AU, VST3, LV2, AAX and standalone.
+An acid bass line synthesizer and step sequencer for macOS: a modified version of
+[DW-303](https://github.com/mo0kid/DW-303) by [DJW Audio](https://djwaudio.co/#dw-303),
+whose circuit-modelled TB-303 voice and sequencer it builds on.
 
-![DW-303 standalone app](docs/images/dw-303-standalone.png)
+![STONAE 303 panel](docs/images/stonae-303.png)
 
-Installers for macOS, Windows and Linux are on the
-[DW-303 page at djwaudio.co](https://djwaudio.co/#dw-303).
+## What STONAE changed
 
-| Platform | Formats | Installer |
-|---|---|---|
-| macOS 11+ (Apple Silicon, Intel) | VST3, AU, AAX, LV2, CLAP, standalone | signed, notarised `.dmg` |
-| Windows 10/11 x64 | VST3, CLAP, standalone | `.exe` (not yet code-signed) |
-| Linux x86_64 | VST3, LV2, CLAP, standalone | `.tar.gz` with `install.sh` |
+Modified by STONAE in December 2026. The commit history has every change and its date.
+
+- A new panel, light and dark.
+- Randomize with 21 scales, density, accents, slides and an amount; pattern length and shift.
+- Mutate: moves the synth or the effect knobs at random, by a set amount.
+- Four LFOs, on Cut Off, Resonance, Env Mod and Decay.
+- Knobs for values the original circuit fixes: slide, accent decay, amp decay, gate, accent sweep.
+- Saturator, distortion, phaser, chorus and a tempo-synced stereo delay.
+
+At their defaults the additions leave the original sound alone. The INFO button shows
+the version, licences and links.
+
+## Formats
+
+VST3 and Audio Unit are built and tested on Apple Silicon Macs. The code for AAX, LV2,
+Windows and Linux comes from DW-303 and is kept up to date, but not tested here. The
+CLAP plug-in, the standalone app and the installer scripts still carry the original
+name, so do not distribute those builds.
 
 The panel editor needs the Microsoft Edge WebView2 Runtime on Windows, and
 GTK 3 with WebKitGTK 4.1 on Linux (X11 or XWayland). Without them the
@@ -22,13 +35,12 @@ generic controls.
 
 ## Building from source
 
-DW-303 is built on [RAVET](https://github.com/mo0kid/ravet), which must be
-checked out next to this repository. You need Rust 1.88 or later, Python
+STONAE 303 is built on [RAVET](https://github.com/mo0kid/ravet), which Cargo
+fetches by itself. You need Rust 1.88 or later, Python
 3.11+, CMake 3.25+ and Ninja on every platform.
 
 ```sh
-git clone https://github.com/mo0kid/ravet.git
-git clone https://github.com/mo0kid/DW-303.git
+git clone https://github.com/alessandrostone/DW-303.git
 cd DW-303
 cargo test --workspace
 ```
@@ -64,7 +76,7 @@ py -3 scripts\bundle-plugins.py --check
 powershell -ExecutionPolicy Bypass -File installer\build-windows-installer.ps1 -SkipBuild
 ```
 
-The released installer is cross-built on Linux with MinGW-w64 and Inno Setup
+The original's installer is cross-built on Linux with MinGW-w64 and Inno Setup
 under Wine (`python3 scripts/bundle-plugins.py --cross-windows`, then
 `installer/build-windows-installer.sh`); see [docs/plugins.md](docs/plugins.md)
 for the Docker image.
@@ -91,12 +103,15 @@ and [docs/sequencer.md](docs/sequencer.md) for details, and
 
 ## License
 
-The source code is licensed under the GNU General Public License v3.0 or later.
-See [LICENSE](LICENSE).
+STONAE 303 is free software under the GNU General Public License v3.0 or later, like
+DW-303; see [LICENSE](LICENSE). RAVET is licensed under version 3 only, so built
+plug-ins are covered by version 3. Licences of the other components are in
+[THIRD-PARTY.txt](THIRD-PARTY.txt), which `scripts/notices.py` writes.
 
-The DW-303 name, DJW Audio name and logo, and the panel artwork are not covered
-by the code license. Forks and redistributed builds must use a different name
-and artwork.
+The DW-303 name, the DJW Audio name and logo, and the original panel artwork are not
+covered by the code license, and the STONAE 303 plug-ins do not use them. The original
+artwork files in `media/` belong to DJW Audio.
 
-TB-303 and Roland are trademarks of Roland Corporation. DW-303 is an independent
-project and is not affiliated with or endorsed by Roland.
+TB-303 and Roland are trademarks of Roland Corporation. VST is a trademark of Steinberg
+Media Technologies GmbH. STONAE 303 is an independent project and is not affiliated with
+or endorsed by Roland, Steinberg or DJW Audio.

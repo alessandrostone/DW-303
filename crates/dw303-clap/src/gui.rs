@@ -66,6 +66,21 @@ fn parse_edit(
     Ok((kind, ravet_foundation::ParameterId(id), value))
 }
 use dw303_engine::link::{Button, Display, Led, Mode, PanelAction, RandomSetting, Section};
+/// Key of a link the page asks to open; other messages are `None`.
+fn parse_link(text: &str) -> Result<Option<String>, &'static str> {
+    if text.len() > 4096 {
+        return Err("Editor message too large");
+    }
+    let value: Value = serde_json::from_str(text).map_err(|_| "Invalid editor message")?;
+    if value["type"] != "link" {
+        return Ok(None);
+    }
+    let fields = value.as_object().map_or(0, |o| o.len());
+    match value["key"].as_str() {
+        Some(key) if fields == 2 => Ok(Some(key.into())),
+        _ => Err("Invalid link message"),
+    }
+}
 /// Validate every field before sending a physical edge to the audio editor.
 /// VERIFY: seven selector detents share groups as tracks 1/2, 3/4, 5/6, 7;
 /// original pattern-mode switch wiring still needs comparison.
@@ -283,6 +298,10 @@ impl ParameterControl for GuiControl<'_> {
 impl Callbacks for Dw303Callbacks<'_> {
     fn message(&mut self, json: &str) {
         let result = (|| {
+            if let Some(key) = parse_link(json)? {
+                dw303_engine::links::open(&key)?;
+                return Ok("link");
+            }
             if let Some(action) = parse_panel(json)? {
                 self.shared
                     .link
@@ -700,6 +719,29 @@ mod tests {
         let scales = RandomSetting::Scale.maximum();
         assert_eq!(list.matches("<option").count(), usize::from(scales) + 1);
         assert!((0..=scales).all(|n| list.contains(&format!("value=\"{n}\""))));
+        // The INFO window shows this version and offers exactly the known links.
+        assert!(page.contains(concat!("Version ", env!("CARGO_PKG_VERSION"))));
+        let links = dw303_engine::links::LINKS;
+        assert_eq!(page.matches("data-link=").count(), links.len());
+        for (key, address) in links {
+            let button = format!("data-link=\"{key}\" title=\"{address}\"");
+            assert!(page.contains(&button), "{button}");
+        }
+        for text in [
+            r#"{"type":"link"}"#,
+            r#"{"type":"link","key":1}"#,
+            r#"{"type":"link","key":"gpl","value":1}"#,
+        ] {
+            assert!(parse_link(text).is_err());
+        }
+        assert_eq!(
+            parse_link(r#"{"type":"link","key":"gpl"}"#),
+            Ok(Some("gpl".into()))
+        );
+        assert_eq!(
+            parse_link(r#"{"type":"panel","action":"shorten"}"#),
+            Ok(None)
+        );
         for id in (1..=8).chain(13..=29).chain(31..=43) {
             assert!(page.contains(&format!("id=\"param-{id}\"")));
         }
