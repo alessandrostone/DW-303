@@ -6,6 +6,7 @@ pub mod factory;
 mod fx;
 mod lfo;
 pub mod link;
+pub mod links;
 pub mod params;
 pub mod state;
 use fx::{Fx, FxKnobs};

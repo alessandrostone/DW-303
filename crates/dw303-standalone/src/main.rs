@@ -343,6 +343,13 @@ impl Host {
             }
             return Ok(());
         }
+        if m["type"] == "link" {
+            let key = m["key"].as_str().ok_or("Invalid link message")?;
+            if m.as_object().is_none_or(|o| o.len() != 2) {
+                return Err("Invalid link message".into());
+            }
+            return Ok(dw303_engine::links::open(key)?);
+        }
         if let Some(action) = protocol::parse_panel(text)? {
             self.shared
                 .link

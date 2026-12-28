@@ -70,10 +70,12 @@ else()
     target_link_libraries(dw303-rust INTERFACE ${DW303_RUST_LINK_LIST})
 endif()
 set(DW303_NOTICES "${CMAKE_CURRENT_SOURCE_DIR}/../LICENSE")
+set(DW303_THIRD_PARTY "${CMAKE_CURRENT_SOURCE_DIR}/../THIRD-PARTY.txt")
 
 function(dw303_finish target kind)
     add_custom_command(TARGET ${target} POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy "${DW303_NOTICES}" "$<TARGET_BUNDLE_DIR:${target}>/Contents/Resources/LICENSE.txt"
+        COMMAND ${CMAKE_COMMAND} -E copy "${DW303_THIRD_PARTY}" "$<TARGET_BUNDLE_DIR:${target}>/Contents/Resources/THIRD-PARTY.txt"
         COMMAND ${CMAKE_COMMAND} -E copy "${CMAKE_CURRENT_BINARY_DIR}/PkgInfo-${kind}" "$<TARGET_BUNDLE_DIR:${target}>/Contents/PkgInfo")
 endfunction()
 
@@ -116,11 +118,13 @@ if(APPLE)
     set_target_properties(DW303VST3 PROPERTIES MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_BINARY_DIR}/vst3-info.plist")
     add_custom_command(TARGET DW303VST3 POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy "${DW303_NOTICES}" "${DW303_VST3_PATH}/Contents/Resources/LICENSE.txt"
+        COMMAND ${CMAKE_COMMAND} -E copy "${DW303_THIRD_PARTY}" "${DW303_VST3_PATH}/Contents/Resources/THIRD-PARTY.txt"
         COMMAND ${CMAKE_COMMAND} -E copy "${CMAKE_CURRENT_BINARY_DIR}/PkgInfo-BNDL" "${DW303_VST3_PATH}/Contents/PkgInfo")
 elseif(NOT WIN32 OR SMTG_CREATE_BUNDLE_FOR_WINDOWS)
     add_custom_command(TARGET DW303VST3 POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E make_directory "${DW303_VST3_PATH}/Contents/Resources"
-        COMMAND ${CMAKE_COMMAND} -E copy "${DW303_NOTICES}" "${DW303_VST3_PATH}/Contents/Resources/LICENSE.txt")
+        COMMAND ${CMAKE_COMMAND} -E copy "${DW303_NOTICES}" "${DW303_VST3_PATH}/Contents/Resources/LICENSE.txt"
+        COMMAND ${CMAKE_COMMAND} -E copy "${DW303_THIRD_PARTY}" "${DW303_VST3_PATH}/Contents/Resources/THIRD-PARTY.txt")
 endif()
 if(WIN32 AND SMTG_CREATE_BUNDLE_FOR_WINDOWS)
     # The WebView2 backend loads its loader from beside the module that contains it.
@@ -184,6 +188,7 @@ if(NOT WIN32 AND EXISTS "${LV2_SDK}/include/lv2/core/lv2.h")
     add_dependencies(DW303LV2 dw303-lv2-ttl)
     add_custom_command(TARGET DW303LV2 POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy "${DW303_NOTICES}" "${DW303_LV2_BUNDLE}/LICENSE.txt"
+        COMMAND ${CMAKE_COMMAND} -E copy "${DW303_THIRD_PARTY}" "${DW303_LV2_BUNDLE}/THIRD-PARTY.txt"
         COMMAND $<TARGET_FILE:dw303-lv2-ttl> "$<TARGET_FILE:DW303LV2>")
 elseif(NOT WIN32)
     message(STATUS "LV2 headers not found at ${LV2_SDK}; skipping LV2")

@@ -92,6 +92,8 @@ opens the generator settings, which snapshots report under `random`; a slider
 posts once, when released, and at each whole step of the wheel. Wheel, Shift and Alt
 act as on the knobs. Length − and + change the selected pattern by one
 step per click, and Shift − (O) and + (P) rotate it; snapshots report the result as `selection.length`. See [sequencer.md](sequencer.md) for their ranges.
+`{"type":"link","key":"source"}` opens one of the fixed addresses in
+`crates/dw303-engine/src/links.rs` in the browser, for the INFO window.
 Unknown keys/edges/actions, missing or extra fields, fractional/negative/out of
 range values, and messages over 4096 bytes reject before queueing. MODE accepts
 0..3, PATT.GROUP 0..6, section 0..1. MODE labels are Track Write, Track Play,
@@ -225,8 +227,8 @@ repaints.
 - **Knobs** share two symbols, `knob-large` and `knob-small`. Painting a knob sets
   `--turn` (pointer angle) and `--from` and `--length` (the lit arc, in percent of
   travel). Tuning and the CIRCUIT knobs light from the centre.
-- **Lettering** is Barlow Condensed (SIL Open Font License, `editor/fonts/OFL.txt`),
-  embedded as three WOFF2 subsets: printable ASCII plus `·−…–` in two weights, and
-  only the letters of the logo in the third. Other characters fall back to a system
-  font.
+- **Lettering** is Roboto Condensed, with Barlow Condensed for the logo (SIL Open
+  Font License, `editor/fonts/OFL.txt`), embedded as two WOFF2 subsets: printable
+  ASCII and common punctuation with a 600 to 700 weight axis, and only the letters of
+  the logo. Other characters fall back to a system font.
 - **Button and lamp IDs** are the names in the wire protocol.
